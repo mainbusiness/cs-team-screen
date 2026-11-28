@@ -8489,8 +8489,14 @@
       });
       sl.el.append(sw);
       if (shown.indexOf(sl.brand) < 0 || !sl.picked) {   // until the manager picks: the brand with the most lab tickets (JSON keys come sorted, not by importance)
-        const vol = function (b) { const d0 = x.brands[b].data; return d0 ? slArmsOf(d0).length && d0.segments.reduce(function (s, g) { return s + g.offer_arms.reduce(function (t, a) { return t + (a.n || 0); }, 0); }, 0) : -1; };
-        sl.brand = shown.slice().sort(function (a, b) { return vol(b) - vol(a); })[0];
+        // most lab tickets, then switched on, then most arms (live 2026-11-28: 0 tickets everywhere tied, and the sorted keys put an empty brand first)
+        const score = function (b) {
+          const d0 = x.brands[b].data;
+          if (!d0) return [-1, 0, 0];
+          const n = d0.segments.reduce(function (s, g) { return s + g.offer_arms.reduce(function (t, a) { return t + (a.n || 0); }, 0); }, 0);
+          return [n, d0.on ? 1 : 0, slArmsOf(d0).length];
+        };
+        sl.brand = shown.slice().sort(function (a, b) { const p = score(a), q = score(b); return (q[0] - p[0]) || (q[1] - p[1]) || (q[2] - p[2]); })[0];
       }
       if (shown.length > 1) {
         const bsel = h('select', { 'aria-label': SLL.title, 'data-test': 'sl-brand-sel' },

@@ -224,3 +224,22 @@ def test_an_engine_without_the_lab_says_so_and_the_rest_of_the_board_stands():
             assert pg.errors == []
     finally:
         proc.terminate()
+
+
+def test_with_no_tickets_anywhere_the_brand_that_is_on_and_has_arms_opens_first(srv):
+    """Live 2026-11-28: every brand had 0 lab tickets; the JSON keys come sorted, so an empty brand (apexmen) opened first and the card showed nothing."""
+    import json
+    base, pwd = srv
+    seg = lambda arms: [{"key": "calm|expensive", "temper": "calm", "reason": "expensive", "n_open": 0, "offer_arms": [], "word_arms": arms}]
+    arm = {"id": "w_empathy", "label_he": "אמפתיה אחת", "kind": "word", "spec": {"instruction_he": "x"}, "status": "live", "weight": 0.33, "n": 0, "n_ripe14": 0,
+           "kept": 0, "paused": 0, "lost": 0, "stuck": 0, "save_rate": None, "net_value_ils": None, "p_best": 0.33, "override_n": 0, "since": "2026-11-28"}
+    lab = lambda on, arms: {"state": "ok", "busy": False, "error": None, "stale": False, "data": {"ver": 1 if on else 0, "on": on, "switch": on, "loop": True,
+                            "updated_at": "", "price_ils": None, "segments": seg(arms), "weekly": [], "challengers_today": []}}
+    body = json.dumps({"ok": True, "at": 0, "busy": False, "thin_n": 30, "can_control": True,
+                       "brands": {"apexmen": lab(False, []), "celesta": lab(False, []), "rozela": lab(True, [arm])}})
+    with pw.sync_playwright() as p:
+        pg = login(p, base, pwd, "guy")
+        pg.route("**/api/dash/save-lab*", lambda r: r.fulfill(status=200, content_type="application/json", body=body))
+        open_lab(pg, base)
+        assert pg.locator("[data-test=sl-brand]").get_attribute("data-brand") == "rozela"
+        assert pg.errors == []
