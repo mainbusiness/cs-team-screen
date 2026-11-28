@@ -828,3 +828,14 @@ The A/B tests of the subscription-save offers and wording (`deliverables/save_la
 - **Mock:** `mock_engine.build_save_lab` mirrors `SaveLab.gs` (7 segments, shared arm pool, blocked reasons, ISO weeks); `MOCK_SAVE_LAB=absent` = an
   engine before its deploy. Tests: `tests/test_save_lab.py` (roles, args, schemas, normalizer, cache patch — mutation-checked), `tests/test_save_lab_browser.py`
   (admin 1280 + 390, viewer, agent, English, pause / resume, activate dialog + cancel, engine without the lab). Shots: `screens/60_*`–`62_*`.
+
+## Loop "💸 הנחת שימור" (Owner, 2026-11-28 — Save Lab: rozela's drafts promise 40% / ₪72 / 30%×3; the agent applies it in Loop once the customer agrees)
+- **Where:** the subscription action row under the reply (`#tk-subcancel`, next to "להשהות את המנוי" / "⏭ לדחות משלוח") — that is "ניהול מנוי" for a Loop
+  subscription (the Kaching "ניהול מנוי" dialog cannot touch a Loop id). Shown to agent + admin, on a Loop brand (`apiBoot.loopWrites`), on a save
+  conversation (the same `asked()` rule as the cancel button). The viewer: no button, and the proxy refuses both fns before the engine.
+- **Flow:** `apiSubDiscountPreview {id}` → the ticket's OWN stored offer in Hebrew (`plan` type / value / orderLimit), the live Loop subscriptions, `switchOn`;
+  ONE confirmation (the dialog's button) → `apiSubDiscount {id, contractId}` (only a `loop-<n>` id leaves Flask; no value ever). `verified: true` + state
+  `applied` = green; `unverified` = amber "check Loop, do not click again" — never a success; `failed` = red + "add manually in Loop". Switch off /
+  `hasSaveDiscount` / no stored offer (`planError`) = said, nothing can be sent. After one discount the row button is off and says why.
+- **Mock:** `MOCK_SWITCHES '{"rozela": {"loop": true, "loop_discount": false}}'`, `MOCK_LOOP_DISCOUNT_OUTCOME=verified|unverified|failed`, `MOCK_NO_SAVE_OFFER=1`.
+  Tests: `tests/test_loop_discount.py`, `tests/test_loop_discount_browser.py` (the unverified rule mutation-checked). Shots: `screens/72_*`.

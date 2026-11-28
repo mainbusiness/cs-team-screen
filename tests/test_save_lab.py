@@ -107,7 +107,7 @@ def test_the_board_reads_in_the_background_normalizes_and_hides_a_brand_without_
     ce = o["brands"]["celesta"]["data"]
     assert ce["on"] is False and ce["switch"] is False
     r = o["brands"]["rozela"]["data"]
-    assert r["ver"] == 1 and r["on"] and r["switch"] and r["loop"] is False and r["price_ils"] == 145.0
+    assert r["ver"] == 1 and r["on"] and r["switch"] and r["loop"] is False and r["price_ils"] == 160.65
     assert [g["key"] for g in r["segments"]] == mock_engine.SL_SEGMENTS
     assert r["weekly"][0]["week"] == "2026-W48"                                                              # newest week first
     assert r["weekly"][0]["promoted"] == [{"arm": "o_p40", "segment": "calm|not_aware", "kind": "offer"}]

@@ -143,7 +143,7 @@
       mg_w_qty: 'כמות {q}', mg_w_swap: 'החלפה ל{p}', mg_w_price: 'מחיר {pr} ליחידה',
       // pause for a period / postpone to a date (Owner, 2026-11-01)
       sub_pause_btn: '⏸ השהיית מנוי', sub_postpone_btn: '⏭ דחיית משלוח',
-      sub_loop_note: 'מנוי {p}: ביטול (והשהיה / דחייה ב-Loop) בכפתורים שמתחת לתשובה.',
+      sub_loop_note: 'מנוי {p}: ביטול (והשהיה / דחייה / הנחת שימור ב-Loop) בכפתורים שמתחת לתשובה.',
       sub_paused_note: 'המנוי מושהה בלי תאריך חזרה. כדי להשהות לתקופה או לדחות משלוח: קודם «חידוש מנוי» בניהול המנוי.',
       pp_title_pause_until: '⏸ השהיית מנוי לתקופה', pp_title_postpone: '⏭ דחיית המשלוח הבא',
       pp_next_cur: 'המשלוח הבא כרגע: {d}', pp_for_pause: 'לכמה זמן להשהות?', pp_for_postpone: 'בכמה לדחות?',
@@ -217,6 +217,23 @@
       sp_note: 'ההשהיה תמיד לתקופה מוגדרת, ובסיומה המנוי חוזר לפעול לבד. אחרי הפעולה המערכת קוראת את המנוי שוב ב-Loop ומאשרת.',
       sp_ok: '✅ המנוי הושהה ל-{w} — אומת {t}', sp_ok_resume: '✅ המנוי הוחזר לפעילות — אומת {t}', sp_fail: '❌ המנוי לא הושהה', sp_fail_resume: '❌ המנוי לא הוחזר לפעילות',
       sp_manual: 'להשהות ידנית ב-Loop.', sp_manual_resume: 'להחזיר ידנית ב-Loop.',
+      sd_btn: '💸 הנחת שימור', sd_title: 'הנחת שימור ב-Loop', sd_checking: 'בודק ב-Loop את המנויים של {name}…',
+      sd_plan: 'ההנחה שהוצעה ללקוח בפנייה הזאת:', sd_p_pct1: '{v}% הנחה על ההזמנה הבאה', sd_p_pctN: '{v}% הנחה על כל אחת מ-{n} ההזמנות הבאות',
+      sd_p_ils1: '₪{v} הנחה על ההזמנה הבאה', sd_p_ilsN: '₪{v} הנחה על כל אחת מ-{n} ההזמנות הבאות',
+      sd_q_one: 'להוסיף את ההנחה למנוי של {name}?', sd_q_many: 'ל{name} יש {n} מנויים. לאיזה להוסיף את ההנחה?',
+      sd_note: 'רק אחרי שהלקוח הסכים להישאר. המערכת מוסיפה בדיוק את ההנחה שהוצעה לו, ובודקת ב-Loop שהיא באמת נוספה.',
+      sd_go: 'להוסיף את ההנחה ב-Loop', sd_working: 'מוסיף ובודק ב-Loop…',
+      sd_off: 'הכפתור כבוי: הנחות דרך Loop עוד לא מופעלות במערכת. להוסיף ידנית ב-Loop.',
+      sd_has: 'כבר יש במנוי הזה הנחת שימור — לא מוסיפים פעמיים.', sd_none: 'לא מצאנו מנוי פעיל ב-Loop של {name} ({email}).',
+      sd_noplan_no_save_offer: 'בפנייה הזאת המערכת לא הציעה ללקוח הנחה, אז אין מה להוסיף מכאן.',
+      sd_noplan_above_margin_guard: 'ההנחה שהוצעה גבוהה מהתקרה שנקבעה — המערכת לא מוסיפה אותה. לבדוק עם המנהל.',
+      sd_noplan_price_unknown: 'אין עדיין מחיר הזמנה ידוע למותג, אז אי אפשר לבדוק שההנחה משתלמת. לבדוק עם המנהל.',
+      sd_noplan_negative_net_value: 'ההנחה הזאת עולה יותר ממה שהיא מכניסה — המערכת לא מוסיפה אותה. לבדוק עם המנהל.', sd_noplan_other: 'המערכת לא מצאה הנחה להוסיף לפנייה הזאת.',
+      sd_ok: '✅ ההנחה נוספה למנוי — אומת ב-Loop {t}', sd_unverified: '⚠ לא אומת: Loop קיבל את הבקשה, אבל לא מראה את ההנחה במנוי.',
+      sd_unverified_do: 'לבדוק ב-Loop לפני שאומרים ללקוח שההנחה נוספה. לא ללחוץ שוב — זה עלול להוסיף הנחה כפולה.',
+      sd_fail: '❌ ההנחה לא נוספה', sd_manual: 'להוסיף ידנית ב-Loop.', sd_progress: '⏳ ההנחה בדרך ל-Loop ({t}) — לא ללחוץ שוב.',
+      sd_unknown: 'לא ידוע אם ההנחה נוספה. לבדוק ב-Loop לפני שמנסים שוב.', sd_done_why: 'כבר נוספה הנחת שימור בפנייה הזאת.',
+      sd_check_why: 'הנחה מהפנייה הזאת לא אומתה — לבדוק ב-Loop.',
       spd_btn: '⏭ לדחות משלוח', spd_q_one: 'לדחות את המשלוח הבא של {name}?', spd_q_many: 'ל{name} יש {n} מנויים. של איזה לדחות את המשלוח?',
       spd_days: 'בכמה ימים לדחות את החיוב והמשלוח הבא?', spd_d: '{n} ימים', spd_next: 'החיוב והמשלוח הבא כרגע: {d}', spd_after: 'אחרי הדחייה: {d}',
       spd_go: 'כן, לדחות את המשלוח', spd_working: 'דוחה ובודק…', spd_off: 'דחיות ב-Loop כבויות במערכת — לדחות ידנית ב-Loop.',
@@ -483,7 +500,7 @@
       mg_do_update_line: 'Change “{p}”: {what}.', mg_do_remove_line: 'Remove “{p}” from the subscription.',
       mg_w_qty: 'quantity {q}', mg_w_swap: 'swap to {p}', mg_w_price: 'price {pr} each',
       sub_pause_btn: '⏸ Pause subscription', sub_postpone_btn: '⏭ Postpone delivery',
-      sub_loop_note: '{p} subscription: cancel (and pause / postpone in Loop) with the buttons under the reply.',
+      sub_loop_note: '{p} subscription: cancel (and pause / postpone / save discount in Loop) with the buttons under the reply.',
       sub_paused_note: 'Paused with no return date. To pause for a period or postpone a delivery: first "Resume" in Manage subscription.',
       pp_title_pause_until: '⏸ Pause the subscription for a period', pp_title_postpone: '⏭ Postpone the next delivery',
       pp_next_cur: 'Next delivery now: {d}', pp_for_pause: 'Pause for how long?', pp_for_postpone: 'Postpone by how much?',
@@ -553,6 +570,23 @@
       sp_paused_now: 'This subscription is already paused. You can put it back to active:', sp_go: 'Yes, pause the subscription', sp_go_resume: 'Resume the subscription',
       sp_working: 'Pausing and checking…', sp_working_resume: 'Resuming and checking…', sp_off: 'Loop pauses are switched off — pause it manually in Loop.',
       sp_note: 'A pause is always for a set period, and when it ends the subscription starts again by itself. After the action the system reads the subscription again in Loop and confirms.',
+      sd_btn: '💸 Save discount', sd_title: 'Save discount in Loop', sd_checking: "Checking {name}'s subscriptions in Loop…",
+      sd_plan: 'The discount offered to the customer on this ticket:', sd_p_pct1: '{v}% off the next order', sd_p_pctN: '{v}% off each of the next {n} orders',
+      sd_p_ils1: '₪{v} off the next order', sd_p_ilsN: '₪{v} off each of the next {n} orders',
+      sd_q_one: "Add the discount to {name}'s subscription?", sd_q_many: '{name} has {n} subscriptions. Which one gets the discount?',
+      sd_note: 'Only after the customer agreed to stay. The system adds exactly the discount that was offered, and checks in Loop that it was really added.',
+      sd_go: 'Add the discount in Loop', sd_working: 'Adding and checking in Loop…',
+      sd_off: 'The button is off: Loop discounts are not switched on in the system. Add it manually in Loop.',
+      sd_has: 'This subscription already has a save discount — never twice.', sd_none: 'No active Loop subscription found for {name} ({email}).',
+      sd_noplan_no_save_offer: 'The system offered no discount on this ticket, so there is nothing to add from here.',
+      sd_noplan_above_margin_guard: 'The offered discount is above the set ceiling, so the system does not add it. Check with the manager.',
+      sd_noplan_price_unknown: "The brand's order price is not known yet, so the discount cannot be checked. Check with the manager.",
+      sd_noplan_negative_net_value: 'This discount costs more than it brings in, so the system does not add it. Check with the manager.', sd_noplan_other: 'The system found no discount to add on this ticket.',
+      sd_ok: '✅ Discount added to the subscription — verified in Loop {t}', sd_unverified: '⚠ NOT verified: Loop accepted the request but does not show the discount.',
+      sd_unverified_do: 'Check Loop before telling the customer the discount was added. Do not click again — it could add a second discount.',
+      sd_fail: '❌ The discount was NOT added', sd_manual: 'Add it manually in Loop.', sd_progress: '⏳ The discount is on its way to Loop ({t}) — do not click again.',
+      sd_unknown: 'Unknown whether the discount was added. Check Loop before trying again.', sd_done_why: 'A save discount was already added on this ticket.',
+      sd_check_why: 'A discount from this ticket is not verified — check Loop.',
       spd_btn: '⏭ Postpone delivery', spd_q_one: "Postpone {name}'s next delivery?", spd_q_many: '{name} has {n} subscriptions. Which delivery to postpone?',
       spd_days: 'Postpone the next charge and delivery by how many days?', spd_d: '{n} days', spd_next: 'Next charge and delivery now: {d}', spd_after: 'After postponing: {d}',
       spd_go: 'Yes, postpone the delivery', spd_working: 'Postponing and checking…', spd_off: 'Postponing in Loop is switched off in the system — postpone it manually in Loop.',
@@ -3825,6 +3859,17 @@
       return h('div', { class: 'err-box', role: 'alert', 'data-test': 'subp-fail' }, h('b', { text: t(resume ? 'sp_fail_resume' : 'sp_fail') }),
         extra ? h('div', { text: extra }) : null, rec.reason && rec.reason !== extra ? h('bdi', { class: 'raw', text: rec.reason }) : null, h('div', { text: t(resume ? 'sp_manual_resume' : 'sp_manual') }));
     }
+    /** Loop "💸 הנחת שימור" (the owner 2026-11-28, Save Lab): the last save discount on this ticket (engine snapshot.subDiscount) -> one line.
+     *  Only `applied` is green; `unverified` is amber "check Loop", never a success; `failed` is red; `in_progress` says do not click again. */
+    function discBox(rec, extra) {
+      if (rec.state === 'applied') return h('div', { class: 'ok-box', role: 'status', 'data-test': 'subdisc-ok' }, h('b', { text: t('sd_ok', { t: whenShort(rec.at) }) }),
+        rec.desc ? h('div', { class: 'small', dir: 'auto', text: rec.desc }) : null);
+      if (rec.state === 'unverified') return h('div', { class: 'warn-box', role: 'alert', 'data-test': 'subdisc-unverified' }, h('b', { text: t('sd_unverified') }),
+        h('div', { text: t('sd_unverified_do') }), rec.desc ? h('div', { class: 'small', dir: 'auto', text: rec.desc }) : null);
+      if (rec.state === 'in_progress') return h('div', { class: 'warn-box', role: 'status', 'data-test': 'subdisc-progress', text: t('sd_progress', { t: whenShort(rec.at) }) });
+      return h('div', { class: 'err-box', role: 'alert', 'data-test': 'subdisc-fail' }, h('b', { text: t('sd_fail') }),
+        extra ? h('div', { text: extra }) : null, rec.reason && rec.reason !== extra ? h('bdi', { class: 'raw', text: rec.reason }) : null, h('div', { text: t('sd_manual') }));
+    }
     function paint() {
       const el = document.getElementById('tk-subcancel');
       if (!el || !S.tk || !S.tk.ticket) return;
@@ -3843,10 +3888,15 @@
       if (rec && rec.state === 'failed') el.append(failBox(rec.reasonMsg || '', rec.reason, rec.provider));
       const pr = ex.subPause && typeof ex.subPause === 'object' ? ex.subPause : null;       // Loop pause / resume (Owner, 2026-11-20)
       if (pr) el.append(pauseBox(pr, pr.reasonMsg || ''));
+      const dr = ex.subDiscount && typeof ex.subDiscount === 'object' ? ex.subDiscount : null;
+      if (dr) el.append(discBox(dr, dr.reasonMsg || ''));
       const showCancel = canWork() && asked(x, liveDraft());
       // Owner, 2026-11-20: the same "להשהות את המנוי" button for every brand - Loop (rozela) opens the Loop dialog, a Kaching brand opens Kaching's own
       // pause-for-a-period form for the subscription (only when its Kaching writes are on and not frozen; the engine gate still decides)
       const showPause = canWork() && (b.loopWrites === true || kachingPausable(b, ex).length > 0);
+      // the save discount: a Loop brand, a save conversation; one discount per ticket - after it, the button says why it is off
+      const showDisc = canWork() && b.loopWrites === true && showCancel;
+      const discWhy = !dr ? '' : dr.state === 'applied' ? t('sd_done_why') : (dr.state === 'unverified' || dr.state === 'in_progress') ? t('sd_check_why') : '';
       if (!showCancel && !showPause) return;
       // 2026-11-18 (Owner, rozela): Kaching writes off, Phoenix / Reign cancels on -> the button stays on; the dialog decides per subscription
       const why = b.reignWrites === true || b.loopWrites === true ? '' : b.kachingReady === false ? t('sx_off_token') : b.cancelFrozen ? t('sx_off_frozen') : b.cancelEnabled === false ? t('sx_off_writes') : '';
@@ -3854,7 +3904,9 @@
         showCancel ? h('button', { class: 'btn danger-outline', type: 'button', 'data-test': 'subx-btn', text: t('sx_btn'), disabled: !!why || busy, onclick: open }) : null,
         showPause ? h('button', { class: 'btn', type: 'button', 'data-test': 'subp-btn', text: t('sp_btn'), disabled: busy, onclick: function () { openPause('pause'); } }) : null,
         showPause && b.loopWrites === true ? h('button', { class: 'btn', type: 'button', 'data-test': 'subd-btn', text: t('spd_btn'), disabled: busy, onclick: function () { openPause('postpone'); } }) : null,
-        showCancel && why ? h('span', { class: 'muted small', 'data-test': 'subx-why', text: why }) : null));
+        showDisc ? h('button', { class: 'btn', type: 'button', 'data-test': 'subdisc-btn', text: t('sd_btn'), disabled: busy || !!discWhy, title: discWhy || null, onclick: openDiscount }) : null,
+        showCancel && why ? h('span', { class: 'muted small', 'data-test': 'subx-why', text: why }) : null,
+        showDisc && discWhy ? h('span', { class: 'muted small', 'data-test': 'subdisc-why', text: discWhy }) : null));
     }
     function dlgEl() {
       let d = document.getElementById('subx-dlg');
@@ -3910,11 +3962,12 @@
     async function refresh(brand, id) {                         // the subscriptions panel shows the new status too; the draft is untouched
       const fr = await fetchTicket(brand, id, true);
       if (!S.tk || S.tk.id !== id || !fr.ok) return;
-      const mine = (S.tk.extras || {}).subCancel, mineP = (S.tk.extras || {}).subPause;
+      const mine = (S.tk.extras || {}).subCancel, mineP = (S.tk.extras || {}).subPause, mineD = (S.tk.extras || {}).subDiscount;
       S.tk.ticket.cancelled = fr.ticket.cancelled;
       S.tk.extras = Object.assign({}, fr.extras || {});
       if (!S.tk.extras.subCancel && mine) S.tk.extras.subCancel = mine;
       if (!S.tk.extras.subPause && mineP) S.tk.extras.subPause = mineP;      // Loop pause / resume: the proxy's cached copy may not carry it yet
+      if (!S.tk.extras.subDiscount && mineD) S.tk.extras.subDiscount = mineD;   // the save discount: same rule
       const sc = document.getElementById('subs-card');
       if (sc) { clear(sc); sc.append(subsCard(S.tk.extras, S.tk.ticket)); }
       paint();
@@ -4009,6 +4062,98 @@
       });
     }
 
+    /** Loop "💸 הנחת שימור" (the owner 2026-11-28): the ticket's own stored offer (engine apiSubDiscountPreview: plan + live subscriptions + switch) in plain
+     *  Hebrew, ONE confirmation (the button in this dialog), then apiSubDiscount {id, contractId}. No value is ever sent from here. verified=false or state
+     *  'unverified' is a "check Loop" box, never a success; a subscription that already has a save discount, or the switch off, cannot be picked - and says why. */
+    function planText(p) {
+      const n = Number(p.orderLimit) > 1 ? Number(p.orderLimit) : 1;
+      if (p.type === 'PERCENTAGE' && Number(p.value) > 0) return t(n > 1 ? 'sd_p_pctN' : 'sd_p_pct1', { v: Number(p.value), n: n });
+      if (p.type === 'FIXED_AMOUNT' && Number(p.value) > 0) return t(n > 1 ? 'sd_p_ilsN' : 'sd_p_ils1', { v: Number(p.value), n: n });
+      return String(p.desc || '');
+    }
+    function keepDisc(id, rec) {
+      if (!S.tk || S.tk.id !== id || !rec) return;
+      S.tk.extras = Object.assign({}, S.tk.extras || {}, { subDiscount: rec });
+      paint();
+    }
+    async function openDiscount() {
+      if (busy || !S.tk || !S.tk.ticket) return;
+      const x = S.tk.ticket, brand = S.tk.brand || S.brand, id = x.id;
+      const name = x.name || x.email || x.phone || t('no_name');
+      const dlg = dlgEl();
+      clear(dlg);
+      const box = h('div', { class: 'in', 'data-test': 'subdisc-dlg' });
+      const back = h('button', { class: 'btn ghost', type: 'button', text: t('sx_back'), onclick: function () { if (!busy) dlg.close(); } });
+      box.append(h('h3', { text: t('sd_title') }),
+        h('div', { class: 'muted', 'data-test': 'subx-loading' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), ' ', t('sd_checking', { name: name })),
+        h('div', { class: 'row-btns' }, back));
+      dlg.append(box);
+      if (!dlg.open) dlg.showModal();
+      const pv = await engine('apiSubDiscountPreview', { id: id }, brand);
+      if (!dlg.open || !S.tk || S.tk.id !== id) return;
+      clear(box);
+      box.append(h('h3', { text: t('sd_title') }));
+      if (!pv.ok && pv.error === 'no_email') {
+        box.append(h('div', { class: 'warn-box', role: 'note', 'data-test': 'subx-noemail', text: t('sx_noemail') }), Link.form(x, brand, openDiscount), h('div', { class: 'row-btns' }, back));
+        return;
+      }
+      if (!pv.ok) { box.append(h('div', { class: 'err-box', role: 'alert', 'data-test': 'subdisc-err', text: pv.msg || pv.error }), h('div', { class: 'row-btns' }, back)); return; }
+      if (pv.applied && typeof pv.applied === 'object') box.append(discBox(pv.applied, ''));   // what this ticket already did, from the engine itself
+      const plan = pv.plan && typeof pv.plan === 'object' ? pv.plan : null;
+      if (!plan) {
+        const k = 'sd_noplan_' + String(pv.planError || 'other');
+        box.append(h('div', { class: 'warn-box', role: 'note', 'data-test': 'subdisc-noplan', text: t(k) === k ? t('sd_noplan_other') : t(k) }), h('div', { class: 'row-btns' }, back));
+        return;
+      }
+      box.append(h('div', { class: 'subdisc-plan', 'data-test': 'subdisc-plan' }, h('div', { class: 'small muted', text: t('sd_plan') }), h('b', { dir: 'auto', 'data-test': 'subdisc-plan-text', text: planText(plan) })));
+      const list = Array.isArray(pv.contracts) ? pv.contracts : [];
+      if (!list.length) {
+        box.append(h('div', { 'data-test': 'subdisc-none', text: t('sd_none', { name: name, email: pv.email || '' }) }), Link.form(x, brand, openDiscount), h('div', { class: 'row-btns' }, back));
+        return;
+      }
+      const off = pv.switchOn !== true;
+      if (off) box.append(h('div', { class: 'warn-box', role: 'note', 'data-test': 'subdisc-off', text: t('sd_off') }));
+      const can = function (c) { return !off && c.hasSaveDiscount !== true; };
+      let pick = list.length === 1 && can(list[0]) ? list[0].id : null;
+      const go = h('button', { class: 'btn primary', type: 'button', 'data-test': 'subdisc-go', text: t('sd_go'), disabled: !pick });
+      const result = h('div', { 'aria-live': 'assertive' });
+      const hasLine = function (c) { return c.hasSaveDiscount === true ? h('div', { class: 'muted small', 'data-test': 'subdisc-has', text: t('sd_has') }) : null; };
+      box.append(h('div', { 'data-test': 'subdisc-q' }, h('b', { text: list.length === 1 ? t('sd_q_one', { name: name }) : t('sd_q_many', { name: name, n: list.length }) })));
+      if (list.length === 1) box.append(h('div', null, contractLine(list[0], pv.email), hasLine(list[0])));
+      else {
+        const opts = h('div', { class: 'subx-opts', role: 'radiogroup' });
+        list.forEach(function (c) {
+          const ok = can(c);
+          const r = h('input', { type: 'radio', name: 'subdisc-pick', value: c.id, disabled: !ok });
+          r.addEventListener('change', function () { if (r.checked && ok) { pick = c.id; go.disabled = busy; } });
+          opts.append(h('label', { class: 'subx-opt' + (ok ? '' : ' is-off'), 'data-test': 'subdisc-opt' }, r, h('div', null, contractLine(c, ''), hasLine(c))));
+        });
+        box.append(opts, pv.email ? h('div', { class: 'small muted' }, h('bdi', { class: 'ltr', text: pv.email })) : null);
+      }
+      box.append(h('div', { class: 'small muted', text: t('sd_note') }), result, h('div', { class: 'row-btns' }, back, go));
+      go.addEventListener('click', async function () {
+        if (busy || !pick || off) return;
+        busy = true; go.disabled = true; back.disabled = true; go.textContent = t('sd_working');
+        clear(result); paint();
+        const r = await engine('apiSubDiscount', { id: id, contractId: pick }, brand);
+        busy = false; back.disabled = false; go.textContent = t('sd_go');
+        const rec = r && r.record && typeof r.record === 'object' ? Object.assign({}, r.record) : null;
+        if (rec && r.verified !== true) rec.reasonMsg = r.msg || '';
+        keepDisc(id, rec);
+        refresh(brand, id);
+        if (r && r.verified === true && rec && rec.state === 'applied') {
+          dlg.close();
+          toast(t('sd_ok', { t: whenShort(r.at) }));
+          return;
+        }
+        go.hidden = true;                                       // never clicked again on reflex: an unverified discount may be there already
+        if (rec) result.append(discBox(rec, rec.state === 'failed' ? (r.msg || '') : ''));
+        else result.append(h('div', { class: 'err-box', role: 'alert', 'data-test': 'subdisc-fail' },
+          h('b', { text: r && r.error === 'already_applied' ? (r.msg || t('sd_has')) : r && r.error === 'write_unknown' ? t('sd_unknown') : t('sd_fail') }),
+          r && r.error !== 'already_applied' && r.error !== 'write_unknown' && (r.msg || r.error) ? h('div', { text: r.msg || r.error }) : null,
+          r && r.error === 'already_applied' ? null : h('div', { text: t('sd_manual') })));
+      });
+    }
     /** Owner, 2026-11-20 (rozela, Loop): "להשהות את המנוי". A DATED pause (2 / 4 / 6 / 8 weeks, never open-ended), by the ticket's own customer; the
      *  engine (Api.gs apiSubPause) re-checks the gate and reads Loop back. A paused subscription offers "resume" instead. Same dialog shell as the cancel. */
     function keepPause(id, rec) {
@@ -8213,7 +8358,6 @@
       he: { title: 'מעבדת השימור — מה משכנע לקוחות להישאר', sub: 'בדיקות A/B של הצעות וניסוחים לשימור מנוי · מתעדכן פעם ביום', ro: 'צפייה בלבד',
         on: 'פועלת', off: 'כבויה', idle: 'עוד לא התחילה', off_note: 'המעבדה כבויה — כל לקוח מקבל את ההודעה הרגילה.',
         idle_note: 'המתג דלוק, אבל הריצה היומית הראשונה עוד לא רצה — כל לקוח מקבל בינתיים את ההודעה הרגילה.',
-        loop_note: 'מנויים ב-Loop: אין עדיין דרך לתת הנחה מהמערכת, אז בודקים כאן רק ניסוחים.',
         updated: 'עודכן {t}', loading: 'קורא את הנתונים…', unavail: 'עוד לא זמין במנוע של: {b}', brand_err: 'לא הצלחנו לקרוא את {b} — ננסה שוב לבד.',
         stale: 'הנתונים ישנים: הקריאה האחרונה נכשלה.', none_brand: 'אין עדיין נתונים.',
         arms_h: 'מה בודקים', res_h: 'התוצאות לפי סוג לקוח', seg_open: '{n} פתוחות עכשיו', empty_segs: 'עוד אין פניות: {s}',
@@ -8221,7 +8365,8 @@
         c_best: 'סיכוי שהכי טוב', c_over: 'שינו את ההצעה', c_act: 'פעולה', thin: 'מעט מדי', lead: '🏆 מוביל',
         s_live: 'רץ', s_paused: 'מושהה', s_proposed: 'מחכה לאישור', s_retired: 'הופסק', s_default: 'ברירת מחדל', s_unknown: 'לא ידוע',
         b_fixed_amount_not_executable: 'אי אפשר להפעיל: אין עדיין דרך לתת הנחה בסכום קבוע', b_multi_cycle_not_executable: 'אי אפשר להפעיל: אין עדיין דרך לתת הנחה על כמה הזמנות',
-        b_loop_has_no_discount_write: 'אי אפשר להפעיל: במנויים של Loop אין עדיין דרך לתת הנחה מהמערכת', b_above_margin_guard: 'אי אפשר להפעיל: ההנחה גבוהה מהתקרה שנקבעה',
+        b_loop_discount_write_off: 'אי אפשר להפעיל: מתג ההנחות של Loop כבוי — אף אחד לא יוכל להוסיף ללקוח את ההנחה', b_above_margin_guard: 'אי אפשר להפעיל: ההנחה גבוהה מהתקרה שנקבעה',
+        b_price_unknown: 'אי אפשר להפעיל: עוד אין מחיר הזמנה ידוע, אז אי אפשר לבדוק שהיא משתלמת', b_negative_net_value: 'אי אפשר להפעיל: ההנחה עולה יותר ממה שהיא מכניסה',
         b_other: 'אי אפשר להפעיל: המנוע לא מאשר אותה', b_bad_instruction: 'אי אפשר להפעיל: הניסוח לא עובר את הבדיקות',
         pause: '⏸ להשהות', pause_arm: 'ללחוץ שוב להשהות', resume: '▶ להמשיך', resume_arm: 'ללחוץ שוב להמשיך', activate: '✅ להפעיל', working: 'רגע…',
         act_title: 'להפעיל את ההצעה?', act_title_w: 'להפעיל את הניסוח?', act_cost: '{o} · עולה בערך ₪{c} ללקוח שנשאר', act_nocost: '{o} · כמה זה עולה ללקוח שנשאר עוד לא ידוע',
@@ -8239,7 +8384,6 @@
       en: { title: 'Save Lab — what convinces customers to stay', sub: 'A/B tests of subscription-save offers and wording · updated daily', ro: 'read-only',
         on: 'on', off: 'off', idle: 'not started', off_note: 'The lab is off — every customer gets the usual reply.',
         idle_note: 'The switch is on, but the first daily run has not happened yet — everyone gets the usual reply meanwhile.',
-        loop_note: 'Loop subscriptions: there is no way yet to give a discount from the system, so only wording is tested here.',
         updated: 'updated {t}', loading: 'Reading the data…', unavail: 'Not available yet in the engine of: {b}', brand_err: 'Could not read {b} — trying again by itself.',
         stale: 'Old data: the last read failed.', none_brand: 'No data yet.',
         arms_h: 'What is being tested', res_h: 'Results by type of customer', seg_open: '{n} open now', empty_segs: 'No tickets yet: {s}',
@@ -8247,7 +8391,8 @@
         c_best: 'Chance it is best', c_over: 'Offer changed', c_act: 'Action', thin: 'too few', lead: '🏆 leading',
         s_live: 'running', s_paused: 'paused', s_proposed: 'awaiting approval', s_retired: 'stopped', s_default: 'default', s_unknown: 'unknown',
         b_fixed_amount_not_executable: 'Cannot be activated: no way yet to give a fixed-amount discount', b_multi_cycle_not_executable: 'Cannot be activated: no way yet to discount several orders',
-        b_loop_has_no_discount_write: 'Cannot be activated: no way yet to give a discount on Loop subscriptions', b_above_margin_guard: 'Cannot be activated: the discount is above the set ceiling',
+        b_loop_discount_write_off: 'Cannot be activated: the Loop discount switch is off — nobody could add the discount for the customer', b_above_margin_guard: 'Cannot be activated: the discount is above the set ceiling',
+        b_price_unknown: 'Cannot be activated: no known order price yet, so it cannot be checked', b_negative_net_value: 'Cannot be activated: the discount costs more than it brings in',
         b_other: 'Cannot be activated: the engine refuses it', b_bad_instruction: 'Cannot be activated: the wording does not pass the checks',
         pause: '⏸ Pause', pause_arm: 'Click again to pause', resume: '▶ Resume', resume_arm: 'Click again to resume', activate: '✅ Activate', working: 'One moment…',
         act_title: 'Activate this offer?', act_title_w: 'Activate this wording?', act_cost: '{o} · costs about ₪{c} per customer who stays', act_nocost: '{o} · the cost per customer who stays is not known yet',
@@ -8414,7 +8559,6 @@
       if (x.stale) box.append(h('div', { class: 'note-box warn', 'data-test': 'sl-stale', text: SLL.stale }));
       if (!d0) { box.append(h('div', { class: 'muted', text: x.busy ? SLL.loading : SLL.none_brand })); return box; }
       if (!d0.on) box.append(h('div', { class: 'note-box warn', 'data-test': 'sl-off-note', text: d0.switch ? SLL.idle_note : SLL.off_note }));
-      if (d0.loop) box.append(h('div', { class: 'note-box', 'data-test': 'sl-loop-note', text: SLL.loop_note }));
       const names = {};
       slArmsOf(d0).forEach(function (a) { names[a.id] = slText(a.label_he); });
       // this week's verdicts: what changed in the replies customers get

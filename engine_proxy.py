@@ -73,6 +73,10 @@ FN_TABLE = {
     "apiSubPause": (WORK_ROLES, ("id", "contractId", "weeks")),
     "apiSubResume": (WORK_ROLES, ("id", "contractId")),
     "apiSubPostpone": (WORK_ROLES, ("id", "contractId", "days")),   # Loop: "⏭ לדחות משלוח" (the owner 2026-11-23)
+    # Loop "💸 הנחת שימור" (the owner 2026-11-28, Save Lab): the ticket's OWN stored offer (engine saveLabDiscountPlan_) on the customer's Loop subscription,
+    # read back. No value ever comes from the browser - only which subscription. Preview = the plan + the live subscriptions + the switch.
+    "apiSubDiscountPreview": (WORK_ROLES, ("id",)),
+    "apiSubDiscount": (WORK_ROLES, ("id", "contractId")),
     # "קישור לקוח" (2026-10-20): the order number / email the customer gave -> the ticket; unlink removes it. The engine reads the store live.
     "apiLinkCustomer": (WORK_ROLES, ("id", "q", "unlink")),
     # "מיזוג פניות" (the CS team, 2026-10-31): email ticket `from` is merged INTO ticket `id` (engine Jobs.gs mergeTickets_)
@@ -207,7 +211,7 @@ log = logging.getLogger("cs_screen.engine")
 READ_FNS = frozenset(("apiBoot", "apiChanges", "apiTicket", "apiTicketFull", "apiTicketExtras", "apiTickets", "apiSearch",
                       "apiStatus", "apiAutoReplyList", "apiAutoCancelList", "apiKnowledge", "apiCustomerLookup",
                       "apiResult", "apiTicketLite", "apiDayStats", "apiTemplates", "apiAiNotes", "apiWaPhotoGet",
-                      "apiKachingContract", "apiKachingVariants", "apiOrderEditState", "apiSubCancelPreview", "apiSubPausePreview", "apiSaleCandidates", "apiSaleMine", "apiSaleProof", "apiSaleList",
+                      "apiKachingContract", "apiKachingVariants", "apiOrderEditState", "apiSubCancelPreview", "apiSubPausePreview", "apiSubDiscountPreview", "apiSaleCandidates", "apiSaleMine", "apiSaleProof", "apiSaleList",
                       "apiSaleSuggestions", "apiAiNoteSuggestions", "apiCancelStats", "apiCancelReasons", "apiBillingHealth", "apiSaveLab"))   # apiResult is a read: it must NEVER enter write resolution (that recursed)
 READ_RETRY_DELAYS_S = (1.5, 3.0)
 # Measured live (2026-10-05): many of these HTML answers come after 9-44 s of engine work. Retrying THOSE tripled
@@ -419,6 +423,7 @@ def _clean_cancel_stats(out):
 # control surface of the screen.
 SAVE_LAB_ARM_RE = re.compile(r"^[a-z0-9_]{2,24}$")
 SAVE_LAB_ACTIONS = ("pause", "resume", "activate")
+LOOP_CONTRACT_RE = re.compile(r"^loop-[1-9][0-9]{0,11}$")
 SAVE_LAB_STATUSES = ("live", "paused", "proposed", "retired", "default")
 SALE_WRITE_FNS = frozenset(("apiSaleLog", "apiSaleDecide", "apiSaleSuggestCredit", "apiSaleSuggestDismiss"))
 
@@ -524,6 +529,8 @@ def clean_args(fn, args, table=None):
         raise ProxyError("bad_request", 400)
     if fn in ("apiSubPausePreview", "apiSubPause", "apiSubResume", "apiSubPostpone") and len(out.get("contractId", "")) > 200:
         raise ProxyError("bad_request", 400)
+    if fn == "apiSubDiscount" and not LOOP_CONTRACT_RE.match(out.get("contractId", "")):
+        raise ProxyError("bad_request", 400)       # a Loop subscription id only (engine LOOP_SUB_RE); the offer itself is never an argument
     if fn == "apiSubPause" and out.get("weeks") not in ("2", "4", "6", "8"):
         raise ProxyError("bad_request", 400)       # never an open-ended pause: the engine says the same
     if fn == "apiSubPostpone" and out.get("days") not in ("7", "15", "30", "45", "60"):
@@ -706,6 +713,9 @@ SCHEMAS = {
     "apiSubPause": lambda r, a: isinstance(r.get("verified"), bool) and r.get("contractId") == a.get("contractId"),
     "apiSubResume": lambda r, a: isinstance(r.get("verified"), bool) and r.get("contractId") == a.get("contractId"),
     "apiSubPostpone": lambda r, a: isinstance(r.get("verified"), bool) and r.get("contractId") == a.get("contractId"),
+    # the save discount: the preview names THIS ticket and says whether the switch is on; the apply never reads as done without verified for THIS subscription
+    "apiSubDiscountPreview": lambda r, a: isinstance(r.get("contracts"), list) and r.get("id") == a.get("id") and isinstance(r.get("switchOn"), bool),
+    "apiSubDiscount": lambda r, a: isinstance(r.get("verified"), bool) and r.get("contractId") == a.get("contractId"),
     "apiLinkCustomer": lambda r, a: r.get("id") == a.get("id") and "linked" in r and isinstance(r.get("extras"), dict),
     "apiMergeTickets": lambda r, a: r.get("id") == a.get("id") and r.get("from") == a.get("from") and isinstance(r.get("threads"), int),
     # never "cancelled" without the read-back verdict for THIS contract

@@ -120,8 +120,8 @@ def test_another_brand_the_switch_off_and_a_loop_brand(srv):
         pg.select_option("[data-test=sl-brand-sel]", "celesta")
         assert "המעבדה כבויה" in pg.locator("[data-test=sl-off-note]").inner_text()
         pg.select_option("[data-test=sl-brand-sel]", "apexmen")
-        assert "Loop" in pg.locator("[data-test=sl-loop-note]").inner_text()
-        assert "במנויים של Loop" in arm_row(pg, "o_p40").locator("[data-test=sl-blocked]").inner_text()
+        assert pg.locator("[data-test=sl-loop-note]").count() == 0                              # 2026-11-28: Loop discounts execute now - the old note is gone
+        assert "מתג ההנחות של Loop כבוי" in arm_row(pg, "o_p40").locator("[data-test=sl-blocked]").inner_text()
         assert arm_row(pg, "o_p40").locator("[data-test=sl-act]").is_disabled()
         assert pg.locator("[data-test=sl-ch-none]").inner_text() == "היום לא נכנס ניסוח חדש."   # a skipped challenger is one line, not its English reason
         assert pg.locator("[data-test=sl-seg]").count() == 0
@@ -198,7 +198,7 @@ def test_activate_says_the_offer_and_its_cost_and_cancel_sends_nothing(srv):
         dlg = pg.locator("#confirm-dlg")
         dlg.wait_for(state="visible")
         t = dlg.inner_text()
-        assert "להפעיל את ההצעה?" in t and "35% על ההזמנה הבאה · עולה בערך ₪51 ללקוח שנשאר" in t       # 145 ₪ median x 35% = 50.75
+        assert "להפעיל את ההצעה?" in t and "35% על ההזמנה הבאה · עולה בערך ₪56 ללקוח שנשאר" in t       # price_ils 160.65 (rozela live) x 35% = 56.2
         dlg.screenshot(path=os.path.join(SHOTS, "62_savelab_activate_dialog.png"))
         dlg.locator("button", has_text="חזרה").click()
         pg.wait_for_timeout(500)

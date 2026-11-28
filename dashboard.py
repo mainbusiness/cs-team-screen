@@ -354,7 +354,8 @@ SAVE_LAB_MAX_SEGMENTS = 40
 SAVE_LAB_MAX_ARMS = 60
 SL_WORD_RE = re.compile(r"^[a-z][a-z0-9_]{0,29}$")
 SL_WEEK_RE = re.compile(r"^\d{4}-W\d{2}$")
-SL_BLOCKED = ("fixed_amount_not_executable", "multi_cycle_not_executable", "loop_has_no_discount_write", "above_margin_guard")
+SL_BLOCKED = ("fixed_amount_not_executable", "multi_cycle_not_executable", "loop_discount_write_off", "above_margin_guard", "price_unknown",
+              "negative_net_value")    # engine/SaveLab.gs saveLabOfferRefusal_ (2026-11-28: Loop discounts now execute; the switch-off reason renamed)
 
 
 def _sl_num(v, lo=None, hi=None):

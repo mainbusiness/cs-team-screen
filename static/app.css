@@ -1055,3 +1055,6 @@ details.sg > summary { cursor: pointer; font-weight: 700; }
 .sl-blocked { color: var(--warn-ink); margin-top: 2px; }
 .sl-seg-h { margin: 8px 0 2px; }
 .sl-table.sl-arms td:first-child { min-width: 22ch; }
+/* Loop "💸 הנחת שימור" (2026-11-28): the offer, said once, above the subscription choice */
+.subdisc-plan { margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: var(--ready-bg); }
+.subdisc-plan b { font-size: 16px; }

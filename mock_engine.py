@@ -38,7 +38,7 @@ READ = ("agent", "admin", "viewer")     # the read-only viewer (the owner 2026-1
 TABLE = {"apiBoot": CS_ROLES, "apiStatus": CS_ROLES, "apiTicket": READ, "apiTicketExtras": READ, "apiTickets": READ,
          "apiSearch": READ, "apiSaveDraft": WORK, "apiSend": WORK, "apiMarkHandled": WORK, "apiClose": WORK,
          "apiNote": WORK, "apiKachingCancel": WORK, "apiKachingContract": WORK, "apiKachingAction": WORK, "apiKachingVariants": WORK, "apiOrderEditState": WORK, "apiOrderEdit": WORK,
-         "apiSubCancelPreview": WORK, "apiSubCancel": WORK, "apiSubPausePreview": WORK, "apiSubPause": WORK, "apiSubResume": WORK, "apiSubPostpone": WORK, "apiLinkCustomer": WORK, "apiMergeTickets": WORK,
+         "apiSubCancelPreview": WORK, "apiSubCancel": WORK, "apiSubPausePreview": WORK, "apiSubPause": WORK, "apiSubResume": WORK, "apiSubPostpone": WORK, "apiSubDiscountPreview": WORK, "apiSubDiscount": WORK, "apiLinkCustomer": WORK, "apiMergeTickets": WORK,
          "apiAutoCancelList": READ, "apiAutoCancelApprove": WORK,
          "apiAutoCancelReject": WORK, "apiSettings": ("admin",), "apiKnowledge": WORK, "apiCustomerLookup": WORK,
          "apiTicketFull": READ, "apiChanges": READ, "apiAutoReplyList": READ, "apiAutoReplyReview": WORK, "apiWaTakeOver": WORK, "apiRedraftOne": WORK,
@@ -62,7 +62,7 @@ if os.environ.get("MOCK_SAVE_LAB") == "absent":
     TABLE.pop("apiSaveLabArm")
 MOCK_WRITES = ("apiSubPause", "apiSubResume", "apiSubPostpone", "apiRedraftOne", "apiSend", "apiSaveDraft", "apiMarkHandled", "apiClose", "apiNote", "apiKachingCancel", "apiKachingAction", "apiSubCancel", "apiOrderEdit", "apiWaTakeOver",
                "apiAutoReplyReview", "apiAutoCancelApprove", "apiAutoCancelReject", "apiSendTemplate", "apiAiNoteAdd", "apiAiNoteDelete", "apiAiNoteSuggestDecide",
-               "apiSaleLog", "apiSaleDecide", "apiSaleSuggestCredit", "apiSaleSuggestDismiss", "apiSaveLabArm")
+               "apiSaleLog", "apiSaleDecide", "apiSaleSuggestCredit", "apiSaleSuggestDismiss", "apiSaveLabArm", "apiSubDiscount")
 # engine 2026-10-11: apiBoot.myshopify (the store's admin handle) and extras.mailbox (the support address an email ticket came to).
 # apexmen has no myshopify on purpose (order numbers stay plain text); t18f2a02 has no mailbox (an older ticket: the line is hidden).
 MYSHOPIFY = {"rozela": "achq3j-nj.myshopify.com", "celesta": "celesta-il.myshopify.com", "apexmen": "", "selera": "selera-tea.myshopify.com"}
@@ -438,8 +438,8 @@ def build_save_lab(brand, now):
     loop = brand == "apexmen"
     status = {"o_p40": "live" if brand == "rozela" else "proposed", "w_short": "paused"}
     offer_pool = [("o_control", "המדיניות היום (לפי סיבה)", {"type": "control"}, "default", None),
-                  ("o_p40", "40% על ההזמנה הבאה", {"type": "percent", "value": 40, "cycles": 1}, status["o_p40"], "loop_has_no_discount_write" if loop else None),
-                  ("o_p35", "35% על ההזמנה הבאה", {"type": "percent", "value": 35, "cycles": 1}, "proposed", "loop_has_no_discount_write" if loop else None),
+                  ("o_p40", "40% על ההזמנה הבאה", {"type": "percent", "value": 40, "cycles": 1}, status["o_p40"], "loop_discount_write_off" if loop else None),
+                  ("o_p35", "35% על ההזמנה הבאה", {"type": "percent", "value": 35, "cycles": 1}, "proposed", "loop_discount_write_off" if loop else None),
                   ("o_p30x3", "30% על כל אחת מ-3 ההזמנות הבאות", {"type": "percent", "value": 30, "cycles": 3}, "proposed", "multi_cycle_not_executable"),
                   ("o_ils", "65 ש\"ח על ההזמנה הבאה", {"type": "fixed_ils", "value": 65, "cycles": 1}, "proposed", "fixed_amount_not_executable")]
     word_pool = [("w_control", "הניסוח היום", {"instruction_he": ""}, "default", "2026-11-20"),
@@ -475,7 +475,7 @@ def build_save_lab(brand, now):
     top = {"ok": True, "brand": brand, "ver": 1, "rev": 3, "on": brand != "celesta", "switch": brand != "celesta", "updated_at": at, "segments": segs,
            "weekly": [], "challengers_today": [], "loop": loop, "guard": 70}
     if brand == "rozela":
-        top["price_ils"] = 145.0
+        top["price_ils"] = 160.65          # rozela live, 2026-11-28
         top["weekly"] = [{"week": "2026-W47", "promoted": [], "retired": [], "note": "ביקורת שבועית 2026-W47: 0 קידומים, 0 הסרות. אין עדיין מספיק נתונים להכרעה."},
                          {"week": "2026-W48", "promoted": [{"segment": "calm|not_aware", "kind": "offer", "arm": "o_p40"}],
                           "retired": [{"segment": "calm|not_aware", "kind": "word", "arm": "w_ask"}],
@@ -1138,6 +1138,68 @@ class MockEngines:
             out["weeks"] = weeks
         if not verified:
             out["error"] = "not_paused" if op == "pause" else "not_resumed"
+        return out
+
+    # ---------- Loop "הנחת שימור" (engine Api.gs apiSubDiscountPreview / apiSubDiscount, Save Lab 2026-11-28) ----------
+    # The plan is the ticket's own stored offer (engine saveLabDiscountPlan_); here it is picked per ticket id from the four live arms.
+    # MOCK_SWITCHES '{"rozela": {"loop": true, "loop_discount": false}}' = the switch off; MOCK_LOOP_DISCOUNT_OUTCOME = verified (default) | unverified | failed;
+    # MOCK_NO_SAVE_OFFER=1 = no offer on any ticket (planError no_save_offer).
+    SAVE_PLANS = [({"type": "PERCENTAGE", "value": 40, "orderLimit": 1, "arm": "o_p40"}, "40% על ההזמנה הבאה"),
+                  ({"type": "PERCENTAGE", "value": 30, "orderLimit": 3, "arm": "o_p30x3"}, "30% על כל אחת מ-3 ההזמנות הבאות"),
+                  ({"type": "FIXED_AMOUNT", "value": 72, "orderLimit": 1, "arm": "o_ils"}, "₪72 על ההזמנה הבאה"),
+                  ({"type": "PERCENTAGE", "value": 30, "orderLimit": 1, "arm": "control"}, "30% על ההזמנה הבאה")]
+
+    def _save_plan(self, tid):
+        if os.environ.get("MOCK_NO_SAVE_OFFER") == "1":
+            return None, "no_save_offer"
+        spec, desc = self.SAVE_PLANS[zlib.crc32(str(tid).encode()) % len(self.SAVE_PLANS)]
+        return dict(spec, desc=desc), ""
+
+    def apiSubDiscountPreview(self, brand, a, c):
+        t, err = self._loop_pre(brand, a)
+        if err:
+            return err
+        plan, perr = self._save_plan(t["id"])
+        ls = self._loop_subs(brand, t)
+        return {"ok": True, "id": t["id"], "email": self._sub_email(brand, t), "emailFrom": "ticket", "checkedAt": self._now(),
+                "switchOn": self.switches[brand].get("loop_discount", True) is not False, "plan": plan, "planError": perr,
+                "contracts": [{"id": x["id"], "status": x["status"], "every": x["every"], "items": x["items"], "nextBillingAt": x["nextBillingAt"],
+                               "hasSaveDiscount": any(d.get("save") for d in x.get("discounts", []))} for x in ls if x["status"] == "ACTIVE"],
+                "applied": self._b(brand)["snaps"].get(t["id"], {}).get("subDiscount")}
+
+    def apiSubDiscount(self, brand, a, c):
+        t, err = self._loop_pre(brand, a)
+        if err:
+            return err
+        cid = a.get("contractId")
+        if not isinstance(cid, str) or not self.LOOP_RE.match(cid):
+            return {"ok": False, "error": "bad_contract"}
+        if self.switches[brand].get("loop_discount", True) is False:
+            return {"ok": False, "error": "discount_off"}
+        plan, perr = self._save_plan(t["id"])
+        if not plan:
+            return {"ok": False, "error": perr}
+        sn = self._b(brand)["snaps"].setdefault(t["id"], {})
+        prev = sn.get("subDiscount")
+        if prev and prev.get("contractId") == cid and prev.get("state") in ("in_progress", "applied", "unverified"):
+            return {"ok": False, "error": "already_applied", "state": prev["state"]}
+        sub = next((x for x in self._loop_subs(brand, t) if x["id"] == cid), None)
+        if not sub or sub["status"] != "ACTIVE":
+            return {"ok": False, "error": "bad_contract"}
+        if any(d.get("save") for d in sub.get("discounts", [])):
+            return {"ok": False, "error": "already_applied", "state": "applied"}
+        outcome = os.environ.get("MOCK_LOOP_DISCOUNT_OUTCOME", "verified")
+        if outcome in ("verified", "unverified"):
+            sub.setdefault("discounts", []).append({"title": "הנחת שימור", "save": True, "type": plan["type"], "value": plan["value"]})
+        state = "applied" if outcome == "verified" else outcome
+        spec = {k: plan[k] for k in ("type", "value", "orderLimit", "arm")}
+        rec = {"state": state, "contractId": cid, "spec": spec, "desc": plan["desc"], "at": self._now(), "by": c["user"],
+               "reason": "" if state == "applied" else ("Loop accepted the discount but does not show it" if state == "unverified" else "Loop refused the discount")}
+        sn["subDiscount"] = rec
+        out = {"ok": state == "applied", "verified": state == "applied", "state": state, "contractId": cid, "desc": plan["desc"], "at": rec["at"],
+               "message": rec["reason"], "record": rec}
+        if state != "applied":
+            out["error"] = "not_applied"
         return out
 
     def apiSubPause(self, brand, a, c):
