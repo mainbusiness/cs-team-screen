@@ -13,7 +13,7 @@ import users_store
 from conftest import ROOT, add_user, call, client_for, logged_in, login, store_of, valid_reply
 
 READS = {"apiBoot", "apiStatus", "apiTicket", "apiTicketExtras", "apiTicketFull", "apiTicketLite", "apiChanges", "apiTickets", "apiSearch", "apiAutoCancelList",
-         "apiAutoReplyList", "apiWaPhotoGet", "apiDayStats", "apiCancelStats", "apiCancelReasons", "apiBillingHealth"}
+         "apiAutoReplyList", "apiWaPhotoGet", "apiDayStats", "apiCancelStats", "apiCancelReasons", "apiBillingHealth", "apiSaveLab"}   # apiSaveLab: Save Lab 2026-11-28
 ALL_FNS = dict(engine_proxy.FN_TABLE, **engine_proxy.INTERNAL_FNS)
 
 

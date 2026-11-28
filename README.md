@@ -807,3 +807,24 @@ in a separate tab.
 - **Tests:** `tests/test_quality.py` (roles, CSRF, the sample rules, own-keystrokes, validation, done gate, restart, brand scope, the item
   view), `tests/test_quality_browser.py` (real browser: main vs more, banner → check → rate → finish, the modal + "later", agent sees
   nothing, 390 / 1280 no overflow, no console errors).
+
+## Save Lab card (Owner, 2026-11-28: "ושים גם בממשק המנהלים שיהיה לנו בקרה על זה, לראות את הנתונים של זה")
+The A/B tests of the subscription-save offers and wording (`deliverables/save_lab_spec.md`, engine `engine/SaveLab.gs`, routine `save_lab.py`).
+- **Where:** `#/dash/more`, directly under "למה מבטלים מנוי" (the cancellations area; no tab of its own). Admin + the read-only viewer see it; only an
+  admin gets controls (`can_control` from the server, and `engine()` refuses the write for a viewer). Agents / pure user-managers: nothing (403).
+- **Read:** `GET /api/dash/save-lab` → per brand `{state, busy, stale, data}`; `apiSaveLab` read in the background (2 workers), cached 120 s (60 s after a
+  failure, the last good copy kept and marked old). `savelab_norm` passes only what the card draws; a field that is not a number is `None` ("—"), never 0.
+  Units as the routine writes them: `save_rate` PERCENT, `weight` / `p_best` 0..1, `net_value_ils` ₪ per ticket. A brand answering `no_subscriptions` is
+  not drawn; an engine without the fn is "עוד לא זמין במנוע".
+- **Write:** `POST /api/<brand>/apiSaveLabArm {armId, action: pause|resume|activate}` through the normal proxy (admin only in `FN_TABLE`; `armId`
+  `^[a-z0-9_]{2,24}$`; reply must be `{armId: <same>, status}`). Any call that reached the engine patches the cached copy with the engine's answer at once
+  (every segment's copy of that arm) and marks it stale (`dashboard.sl_forget`, hooked in `app.py`). `apiSaveLabSet` (the daily routine) is not reachable.
+- **Card:** every brand's switch + last update; this week's verdicts; today's new wording (live / rejected; skipped = one line); "מה בודקים" — every arm
+  ONCE (an arm's status is the arm's): status, the engine's `blocked_reason` in words, one control (⏸ two clicks for `live`, ▶ for `paused`, ✅ for a
+  `proposed` arm — disabled, with the reason beside it, when `blocked_reason` is set; otherwise → dialog with the offer in words and "עולה בערך ₪X ללקוח שנשאר" = `price_ils` × % × cycles, or the fixed ₪; unknown
+  price → said so); then per segment only the arms that ran there: weight, tickets, stayed, ₪ per ticket, P(best), overrides; under 30 tickets
+  "מעט מדי"; 🏆 only when P(best) ≥ 75% on enough tickets; segments with no ticket = one line; retired arms = one collapsed line. Machine words in the
+  routine's text (`calm|not_aware`, `2026-W48`, ISO dates) are shown in Hebrew (`slText`).
+- **Mock:** `mock_engine.build_save_lab` mirrors `SaveLab.gs` (7 segments, shared arm pool, blocked reasons, ISO weeks); `MOCK_SAVE_LAB=absent` = an
+  engine before its deploy. Tests: `tests/test_save_lab.py` (roles, args, schemas, normalizer, cache patch — mutation-checked), `tests/test_save_lab_browser.py`
+  (admin 1280 + 390, viewer, agent, English, pause / resume, activate dialog + cancel, engine without the lab). Shots: `screens/60_*`–`62_*`.

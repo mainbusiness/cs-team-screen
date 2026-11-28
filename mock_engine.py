@@ -48,16 +48,21 @@ TABLE = {"apiBoot": CS_ROLES, "apiStatus": CS_ROLES, "apiTicket": READ, "apiTick
          "apiAiNoteSuggestions": ("admin",), "apiAiNoteSuggestDecide": ("admin",),
          "apiSaleCandidates": ("admin",), "apiSaleLog": ("admin",), "apiSaleMine": ("admin",), "apiSaleProof": ("admin",), "apiSaleList": ("admin",), "apiSaleDecide": ("admin",),
          "apiSaleSuggestions": ("admin",), "apiSaleSuggestCredit": ("admin",), "apiSaleSuggestDismiss": ("admin",), "apiSaleScan": ("admin",),
-         "apiCancelStats": ("admin", "viewer"), "apiCancelReasons": ("admin", "viewer"), "apiBillingHealth": ("admin", "viewer")}
+         "apiCancelStats": ("admin", "viewer"), "apiCancelReasons": ("admin", "viewer"), "apiBillingHealth": ("admin", "viewer"),
+         "apiSaveLab": ("admin", "viewer"), "apiSaveLabArm": ("admin",)}
 VIEWER_FNS = ("apiBoot", "apiStatus", "apiTicket", "apiTicketExtras", "apiTicketFull", "apiTicketLite", "apiChanges", "apiTickets", "apiSearch", "apiAutoCancelList",
-              "apiAutoReplyList", "apiWaPhotoGet", "apiDayStats", "apiCancelStats", "apiCancelReasons", "apiBillingHealth")   # second wall, as in Api.gs
+              "apiAutoReplyList", "apiWaPhotoGet", "apiDayStats", "apiCancelStats", "apiCancelReasons", "apiBillingHealth", "apiSaveLab")   # second wall, as in Api.gs
 # apiCancelStats (2026-10-23). MOCK_CANCEL_STATS=absent -> the fn is unknown (an engine before the deploy); MOCK_CANCEL_STATE="apexmen:no_kaching,
 # celesta:error" overrides a brand's Kaching state (velora has no mock engine, so its "no_kaching" is shown through another brand).
 if os.environ.get("MOCK_CANCEL_STATS") == "absent":
     TABLE.pop("apiCancelStats")
+# Save Lab (2026-11-28, spec §3). MOCK_SAVE_LAB=absent -> both fns unknown (the engine before its deploy).
+if os.environ.get("MOCK_SAVE_LAB") == "absent":
+    TABLE.pop("apiSaveLab")
+    TABLE.pop("apiSaveLabArm")
 MOCK_WRITES = ("apiSubPause", "apiSubResume", "apiSubPostpone", "apiRedraftOne", "apiSend", "apiSaveDraft", "apiMarkHandled", "apiClose", "apiNote", "apiKachingCancel", "apiKachingAction", "apiSubCancel", "apiOrderEdit", "apiWaTakeOver",
                "apiAutoReplyReview", "apiAutoCancelApprove", "apiAutoCancelReject", "apiSendTemplate", "apiAiNoteAdd", "apiAiNoteDelete", "apiAiNoteSuggestDecide",
-               "apiSaleLog", "apiSaleDecide", "apiSaleSuggestCredit", "apiSaleSuggestDismiss")
+               "apiSaleLog", "apiSaleDecide", "apiSaleSuggestCredit", "apiSaleSuggestDismiss", "apiSaveLabArm")
 # engine 2026-10-11: apiBoot.myshopify (the store's admin handle) and extras.mailbox (the support address an email ticket came to).
 # apexmen has no myshopify on purpose (order numbers stay plain text); t18f2a02 has no mailbox (an older ticket: the line is hidden).
 MYSHOPIFY = {"rozela": "achq3j-nj.myshopify.com", "celesta": "celesta-il.myshopify.com", "apexmen": "", "selera": "selera-tea.myshopify.com"}
@@ -410,6 +415,78 @@ def build_auto(brand, now):
     ]
 
 
+def _sl_arm(i, label, kind, status, weight, n=0, kept=0, paused=0, lost=0, stuck=0, net=None, p_best=None, override=0, spec=None, since="2026-11-20", blocked=None):
+    """One arm exactly as engine/SaveLab.gs saveLabArmView_ returns it (save_rate = PERCENT 0..100 as save_lab.py writes it; weight / p_best 0..1)."""
+    out = {"id": i, "label_he": label, "kind": kind, "spec": spec or ({"instruction_he": ""} if kind == "word" else {"type": "control"}), "status": status,
+           "weight": weight, "n": n, "n_ripe14": max(0, n - 20), "kept": kept, "paused": paused, "lost": lost, "stuck": stuck,
+           "save_rate": round(100.0 * (kept + paused) / n, 1) if n else None, "net_value_ils": net, "p_best": p_best, "override_n": override, "since": since}
+    if blocked:
+        out["blocked_reason"] = blocked
+    return out
+
+
+SL_SEGMENTS = ["annoyed"] + ["calm|" + r for r in ("no_results", "too_much_stock", "expensive", "not_aware", "try_first", "other")]
+
+
+def build_save_lab(brand, now):
+    """Save Lab fixtures shaped like engine/SaveLab.gs apiSaveLab (deliverables/save_lab_spec.md §3): every segment of saveLabSegments_ with the
+    SHARED arm pool (status is the arm's, weight and numbers are per segment). rozela: on, Kaching: 40% live with a clear lead in calm|not_aware,
+    a thin annoyed segment, 35% proposed and executable, 30%x3 / fixed ₪ proposed and refused by code, a paused wording, a retired wording, today's
+    challenger; celesta: the switch OFF (40% proposed); apexmen: on, a Loop brand (no discount write: every offer refused), no tickets yet, no
+    challenger today. selera has no subscriptions (apiSaveLab refuses)."""
+    at = _iso(now - timedelta(hours=3))
+    loop = brand == "apexmen"
+    status = {"o_p40": "live" if brand == "rozela" else "proposed", "w_short": "paused"}
+    offer_pool = [("o_control", "המדיניות היום (לפי סיבה)", {"type": "control"}, "default", None),
+                  ("o_p40", "40% על ההזמנה הבאה", {"type": "percent", "value": 40, "cycles": 1}, status["o_p40"], "loop_has_no_discount_write" if loop else None),
+                  ("o_p35", "35% על ההזמנה הבאה", {"type": "percent", "value": 35, "cycles": 1}, "proposed", "loop_has_no_discount_write" if loop else None),
+                  ("o_p30x3", "30% על כל אחת מ-3 ההזמנות הבאות", {"type": "percent", "value": 30, "cycles": 3}, "proposed", "multi_cycle_not_executable"),
+                  ("o_ils", "65 ש\"ח על ההזמנה הבאה", {"type": "fixed_ils", "value": 65, "cycles": 1}, "proposed", "fixed_amount_not_executable")]
+    word_pool = [("w_control", "הניסוח היום", {"instruction_he": ""}, "default", "2026-11-20"),
+                 ("w_gain", "קודם מה הוא מקבל במנוי", {"instruction_he": "לפתוח במה שהלקוח מקבל במנוי, ורק אחרי זה להציע."}, "live", "2026-11-20"),
+                 ("w_short", "תשובה קצרה יותר", {"instruction_he": "לענות קצר, בשלושה משפטים לכל היותר."}, status["w_short"], "2026-11-20"),
+                 ("w_ask", "שאלה לפני ההצעה", {"instruction_he": "לשאול קודם מה הפריע לו, ורק אחרי התשובה להציע."}, "retired", "2026-11-14")]
+    chall = ("w_c1128a1b2", "אתגר 2026-11-28 (calm|not_aware)", {"instruction_he": "לפתוח במשפט אחד שמסביר מה הלקוח מקבל במנוי, בלי לחץ, ורק אז להציע.",
+                                                                 "segments": ["calm|not_aware"]}, "live", "2026-11-28")
+    # per segment: arm id -> (weight, n, kept, paused, lost, stuck, net ₪, p_best, overrides)
+    stats = {}
+    if brand == "rozela":
+        stats = {"calm|not_aware": {"o_control": (0.45, 84, 20, 6, 52, 6, 18.4, 0.12, 2), "o_p40": (0.55, 79, 29, 6, 40, 4, 27.9, 0.88, 3),
+                                    "w_control": (0.5, 102, 30, 7, 58, 7, 21.0, 0.31, 0), "w_gain": (0.4, 49, 18, 3, 26, 2, 26.2, 0.66, 1),
+                                    "w_c1128a1b2": (0.1, 12, 4, 1, 7, 0, 20.5, 0.03, 0), "w_short": (0, 40, 9, 2, 27, 2, 13.0, 0.0, 0), "w_ask": (0, 64, 14, 3, 44, 3, 12.1, 0.02, 0)},
+                 "annoyed": {"o_control": (0.5, 14, 3, 1, 9, 1, 9.0, 0.41, 0), "o_p40": (0.5, 9, 3, 0, 6, 0, 14.0, 0.59, 1), "w_control": (0.7, 23, 6, 1, 15, 1, 11.0, 0.7, 0),
+                             "w_gain": (0.3, 6, 2, 0, 4, 0, 13.0, 0.3, 0)},
+                 "calm|no_results": {"o_control": (0.4, 61, 15, 4, 39, 3, 15.2, 0.47, 0), "o_p40": (0.6, 38, 9, 3, 24, 2, 14.8, 0.53, 0),
+                                     "w_control": (0.6, 99, 24, 7, 63, 5, 15.0, 0.58, 0), "w_gain": (0.4, 31, 8, 1, 20, 2, 14.1, 0.42, 0)}}
+    elif brand == "celesta":
+        stats = {"calm|expensive": {"o_control": (1.0, 31, 9, 2, 19, 1, 16.0, 1.0, 0), "w_control": (1.0, 31, 9, 2, 19, 1, 16.0, 1.0, 0)}}
+    n_open = {"calm|not_aware": 7, "annoyed": 2, "calm|no_results": 4} if brand == "rozela" else {}
+
+    def arm(t, kind, seg):
+        i, label, spec, st, extra = t
+        v = stats.get(seg, {}).get(i, (0, 0, 0, 0, 0, 0, None, None, 0))
+        return _sl_arm(i, label, kind, st, *v, spec=spec, since=extra if kind == "word" else "2026-11-20", blocked=extra if kind == "offer" else None)
+    segs = []
+    for seg in SL_SEGMENTS:
+        parts = ["annoyed", ""] if seg == "annoyed" else seg.split("|")
+        words = [arm(t, "word", seg) for t in word_pool] + ([arm(chall, "word", seg)] if brand == "rozela" and seg == "calm|not_aware" else [])
+        segs.append({"key": seg, "temper": parts[0], "reason": parts[1], "n_open": n_open.get(seg, 0),
+                     "offer_arms": [arm(t, "offer", seg) for t in offer_pool], "word_arms": words})
+    top = {"ok": True, "brand": brand, "ver": 1, "rev": 3, "on": brand != "celesta", "switch": brand != "celesta", "updated_at": at, "segments": segs,
+           "weekly": [], "challengers_today": [], "loop": loop, "guard": 70}
+    if brand == "rozela":
+        top["price_ils"] = 145.0
+        top["weekly"] = [{"week": "2026-W47", "promoted": [], "retired": [], "note": "ביקורת שבועית 2026-W47: 0 קידומים, 0 הסרות. אין עדיין מספיק נתונים להכרעה."},
+                         {"week": "2026-W48", "promoted": [{"segment": "calm|not_aware", "kind": "offer", "arm": "o_p40"}],
+                          "retired": [{"segment": "calm|not_aware", "kind": "word", "arm": "w_ask"}],
+                          "note": "ביקורת שבועית 2026-W48: 1 קידומים, 1 הסרות. 214 כרטיסי מעבדה בני 14 יום ומעלה (נדרשים 60 לכל זרוע)."}]
+        top["challengers_today"] = [{"id": "w_c1128a1b2", "segment": "calm|not_aware", "status": "live",
+                                     "text_he": "לפתוח במשפט אחד שמסביר מה הלקוח מקבל במנוי, בלי לחץ, ורק אז להציע."}]
+    elif brand == "apexmen":
+        top["challengers_today"] = [{"id": "", "segment": "", "text_he": "", "status": "skipped: fewer than 5 lost/stuck conversations in any segment"}]
+    return top
+
+
 def build_ai_suggestions(brand, now):
     """Pending suggestions the engine distilled from the team's edits of AI drafts (AiLearn.gs). rozela: two; celesta: one; others: none."""
     def at(h):
@@ -466,7 +543,9 @@ class MockEngines:
         self.wa_queued_at = {b: {} for b in MOCK_BRANDS}
         self.touched = {b: {} for b in MOCK_BRANDS}     # ticket id -> version of its last change
         self.ai_notes = {b: [] for b in MOCK_BRANDS}    # engine AiNotes.gs: [{id, scope, text, by, at}] in the order added
-        self.ai_sugg = {b: build_ai_suggestions(b, now) for b in MOCK_BRANDS}   # engine AiLearn.gs: [{id, text, count, at, state, examples}]
+        self.ai_sugg = {b: build_ai_suggestions(b, now) for b in MOCK_BRANDS}
+        self.save_lab = {b: build_save_lab(b, now) for b in MOCK_BRANDS if b != "selera"}   # Save Lab (2026-11-28): selera has no subscriptions
+        self.save_lab_audit = []                           # (brand, user, armId, action) — the engine's audit row   # engine AiLearn.gs: [{id, text, count, at, state, examples}]
         self.ai_corrections = {"rozela": 37, "celesta": 12, "apexmen": 4, "selera": 0, "velora": 0}
         # engine Attach.gs: files agents send. MOCK_WA_ATTACH="rozela" = WhatsApp files switched on for those brands (default: off, like live)
         self.attach = {b: {} for b in MOCK_BRANDS}
@@ -1259,6 +1338,45 @@ class MockEngines:
                             "attempts": 1000, "succeeded": 636, "failed": 364, "firstTrySuccess": 623, "recovered": 16, "lost": 80, "inDunning": 102},
                 "failureReasons": [{"reason": "payment_method_not_found", "count": 124, "percentage": 27.1}, {"reason": "payment_method_declined", "count": 105, "percentage": 22.9},
                                    {"reason": "insufficient_funds", "count": 52, "percentage": 11.4}]}
+
+    # ---------- Save Lab (2026-11-28, deliverables/save_lab_spec.md §3) ----------
+    def apiSaveLab(self, brand, a, c):
+        lab = self.save_lab.get(brand)
+        if lab is None:                                   # a brand without subscriptions: the engine has no lab to show
+            return {"ok": False, "error": "no_subscriptions"}
+        return json.loads(json.dumps(lab))
+
+    def apiSaveLabArm(self, brand, a, c):
+        """engine/SaveLab.gs apiSaveLabArm: pause live -> paused · resume paused -> live · activate proposed -> live (an offer the agent cannot
+        execute -> arm_refused {reason}). The arm is ONE object shared by every segment; a newly live arm gets the 10% floor. Audited."""
+        lab = self.save_lab.get(brand)
+        arm_id, action = a.get("armId"), a.get("action")
+        if not isinstance(arm_id, str) or not re.match(r"^[a-z0-9_]{2,24}$", arm_id) or action not in ("pause", "resume", "activate"):
+            return {"ok": False, "error": "bad_request"}
+        copies = [x for g in (lab or {}).get("segments", []) for x in g["offer_arms"] + g["word_arms"] if x["id"] == arm_id]
+        if not copies:
+            return {"ok": False, "error": "not_found"}
+        st = copies[0]["status"]
+        if action == "pause":
+            if st != "live":
+                return {"ok": False, "error": "bad_state", "status": st}
+            new = "paused"
+        elif action == "resume":
+            if st != "paused":
+                return {"ok": False, "error": "bad_state", "status": st}
+            new = "live"
+        else:
+            if st != "proposed":
+                return {"ok": False, "error": "bad_state", "status": st}
+            if copies[0].get("blocked_reason"):
+                return {"ok": False, "error": "arm_refused", "reason": copies[0]["blocked_reason"]}
+            new = "live"
+        for x in copies:
+            x["status"] = new
+            if new == "live" and not x.get("weight"):
+                x["weight"] = 0.1
+        self.save_lab_audit.append((brand, c.get("user"), arm_id, action))
+        return {"ok": True, "armId": arm_id, "status": new}
 
     def apiCancelReasons(self, brand, a, c):
         tax = [{"key": k, "he": he, "en": k, "def": "הגדרה: " + he} for k, he in self.REASON_TAX]

@@ -588,6 +588,8 @@ def create_app(overrides=None):
                 log.exception("activity log failed")
         if status == 200 and fn == "apiSettings" and isinstance(body.get("args"), dict):
             app.extensions["cs"]["ticket_cache"].after_settings(str(brand).lower(), body["args"], out)
+        if fn == "apiSaveLabArm" and status not in (400, 403, 404) and app.extensions["cs"].get("savelab_forget"):   # Save Lab (2026-11-28): reached the engine (even "unknown"): the next board read asks it
+            app.extensions["cs"]["savelab_forget"](str(brand).lower(), out)
         return jsonify(out), status
 
     # ---------- user manager ----------

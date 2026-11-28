@@ -1019,3 +1019,39 @@ details.sg > summary { cursor: pointer; font-weight: 700; }
 .q-remind { max-width: min(520px, 94vw); }
 .q-remind-p { line-height: 1.55; }
 @media (max-width: 600px) { .q-lbl { min-width: 0; flex: 1 1 100%; } }
+/* Save Lab (2026-11-28): the save-offer A/B tests, under "why customers cancel" in נתונים נוספים */
+.dash-sl { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 10px 12px; margin: 0 0 12px; border-inline-start: 4px solid var(--ready); }
+.dash-sl .live-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.dash-sl h5 { margin: 10px 0 4px; font-size: 14px; }
+.sl-switches { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0; font-size: 14px; }
+.sl-week, .sl-ch { margin: 6px 0; overflow-wrap: anywhere; }
+.sl-week > div { margin: 2px 0; }
+.sl-ch blockquote { margin: 2px 0 6px; padding: 6px 10px; border-inline-start: 3px solid var(--line); background: var(--bg); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sl-seg { margin-top: 8px; }
+.sl-table th, .sl-table td { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+.sl-table td:first-child { min-width: 16ch; }
+.sl-table .sl-group td { background: var(--bg); font-size: 13px; padding-top: 4px; padding-bottom: 4px; }
+.sl-table tr.sl-lead { background: var(--ready-bg); }
+.sl-table tr.sl-lead td:first-child { border-inline-start: 3px solid var(--ready); }
+.sl-table tr.sl-off td { color: var(--muted); }
+.sl-lead-chip { margin-inline-start: 6px; font-size: 12px; }
+.sl-st { font-size: 12px; padding: 1px 6px; border-radius: 8px; background: var(--bg); white-space: nowrap; }
+.sl-st-live { color: var(--ready); font-weight: 700; }
+.sl-st-default { font-weight: 700; }
+.sl-st-paused { color: var(--warn-ink, #b45309); }
+.sl-st-proposed { color: var(--accent, #1d4ed8); }
+.sl-ok { color: var(--ready); margin-top: 2px; }
+.sl-err { color: var(--danger); margin-top: 2px; }
+.sl-attic { margin-top: 4px; }
+.sl-attic ul { margin: 2px 0; padding-inline-start: 18px; }
+@media (max-width: 600px) {   /* a phone: each arm is a card, no sideways scrolling (same breakpoint as the reasons table) */
+  .sl-table thead { display: none; }
+  .sl-table, .sl-table tbody, .sl-table tr { display: block; width: 100%; }
+  .sl-table tr { border-bottom: 1px solid var(--line); padding: 6px 0; }
+  .sl-table td { display: inline-block; border: 0; padding: 2px 6px; min-width: 0; }
+  .sl-table td:first-child, .sl-table .sl-group td { display: block; min-width: 0; }
+  .sl-table td[data-l]::before { content: attr(data-l) ': '; color: var(--muted); font-size: 12px; font-weight: 400; }
+}
+.sl-blocked { color: var(--warn-ink); margin-top: 2px; }
+.sl-seg-h { margin: 8px 0 2px; }
+.sl-table.sl-arms td:first-child { min-width: 22ch; }

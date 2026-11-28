@@ -127,6 +127,12 @@ FN_TABLE = {
     "apiCancelReasons": (STATS_ROLES, ()),
     # 2026-11-09 (Guy: cancellation reasons + failed-charge retry settings visible for analysis): Kaching /analytics billingHealth, a read; admin + viewer. period = one of 3 fixed values.
     "apiBillingHealth": (STATS_ROLES, ("period",)),
+    # 2026-11-28 Save Lab (Guy: "ושים גם בממשק המנהלים שיהיה לנו בקרה על זה, לראות את הנתונים של זה"; deliverables/save_lab_spec.md §3):
+    # the A/B tests of subscription-save offers and wording. apiSaveLab = the read (admin + viewer); apiSaveLabArm = pause / resume an arm, or
+    # activate a PROPOSED offer arm (admin only, here as well as in the engine; the engine writes the audit row). apiSaveLabSet is the daily
+    # routine's admin job and is NOT reachable from the browser.
+    "apiSaveLab": (STATS_ROLES, ()),
+    "apiSaveLabArm": (ADMIN_ONLY, ("armId", "action")),
 }
 
 # Server-internal only (phase 5 assistant): never reachable from the browser route, only via call(internal=True).
@@ -160,7 +166,8 @@ SETTINGS_VALUES = {"DRY_RUN": ("on", "off"), "KACHING_WRITES": ("on", "off"), "A
 # The ONLY functions the read-only viewer may reach (the owner 2026-11-09). Mirror of engine/Api.gs API_VIEWER_FNS. The tables above name roles per fn;
 # this literal is the second, independent statement of the same thing - the import below refuses to start if they ever disagree.
 VIEWER_FNS = frozenset(("apiBoot", "apiStatus", "apiTicket", "apiTicketExtras", "apiTicketFull", "apiTicketLite", "apiChanges", "apiTickets", "apiSearch",
-                        "apiAutoCancelList", "apiAutoReplyList", "apiWaPhotoGet", "apiDayStats", "apiCancelStats", "apiCancelReasons", "apiBillingHealth"))
+                        "apiAutoCancelList", "apiAutoReplyList", "apiWaPhotoGet", "apiDayStats", "apiCancelStats", "apiCancelReasons", "apiBillingHealth",
+                        "apiSaveLab"))
 _in_tables = frozenset(fn for fn, (roles, _k) in dict(FN_TABLE, **INTERNAL_FNS).items() if "viewer" in roles)
 if _in_tables != VIEWER_FNS:
     raise RuntimeError("viewer role drift between FN_TABLE/INTERNAL_FNS and VIEWER_FNS: %s" % sorted(_in_tables ^ VIEWER_FNS))
@@ -201,7 +208,7 @@ READ_FNS = frozenset(("apiBoot", "apiChanges", "apiTicket", "apiTicketFull", "ap
                       "apiStatus", "apiAutoReplyList", "apiAutoCancelList", "apiKnowledge", "apiCustomerLookup",
                       "apiResult", "apiTicketLite", "apiDayStats", "apiTemplates", "apiAiNotes", "apiWaPhotoGet",
                       "apiKachingContract", "apiKachingVariants", "apiOrderEditState", "apiSubCancelPreview", "apiSubPausePreview", "apiSaleCandidates", "apiSaleMine", "apiSaleProof", "apiSaleList",
-                      "apiSaleSuggestions", "apiAiNoteSuggestions", "apiCancelStats", "apiCancelReasons", "apiBillingHealth"))   # apiResult is a read: it must NEVER enter write resolution (that recursed)
+                      "apiSaleSuggestions", "apiAiNoteSuggestions", "apiCancelStats", "apiCancelReasons", "apiBillingHealth", "apiSaveLab"))   # apiResult is a read: it must NEVER enter write resolution (that recursed)
 READ_RETRY_DELAYS_S = (1.5, 3.0)
 # Measured live (2026-10-05): many of these HTML answers come after 9-44 s of engine work. Retrying THOSE tripled
 # the time a server thread was held (70-110 s), the 16 threads ran out, Render's health check timed out and the
@@ -408,6 +415,11 @@ def _clean_cancel_stats(out):
     if a > b or (b - a).days + 1 > CANCEL_STATS_MAX_DAYS:
         raise ProxyError("bad_request", 400)
     return {"from": out["from"], "to": out["to"]}
+# Save Lab (2026-11-28, spec §3): an arm id is the engine's own short id (engine/SaveLab.gs SAVE_LAB_ID_RE); the three actions are the whole
+# control surface of the screen.
+SAVE_LAB_ARM_RE = re.compile(r"^[a-z0-9_]{2,24}$")
+SAVE_LAB_ACTIONS = ("pause", "resume", "activate")
+SAVE_LAB_STATUSES = ("live", "paused", "proposed", "retired", "default")
 SALE_WRITE_FNS = frozenset(("apiSaleLog", "apiSaleDecide", "apiSaleSuggestCredit", "apiSaleSuggestDismiss"))
 
 
@@ -523,6 +535,8 @@ def clean_args(fn, args, table=None):
             raise ProxyError("bad_request", 400)
     if fn == "apiCancelStats":
         out = _clean_cancel_stats(out)
+    if fn == "apiSaveLabArm" and (not SAVE_LAB_ARM_RE.match(out.get("armId", "")) or out.get("action") not in SAVE_LAB_ACTIONS):
+        raise ProxyError("bad_request", 400)
     if fn == "apiBillingHealth" and "period" in out and out["period"] not in BILLING_PERIODS:
         raise ProxyError("bad_request", 400)
     if fn == "apiAutoCancelReject" and not (2 <= len(out.get("note", "").strip()) <= 300):
@@ -644,6 +658,20 @@ def _billing_health_ok(r, a):
     return isinstance(r.get("billing"), dict) and isinstance(r.get("subscriptions"), dict) and isinstance(r.get("failureReasons"), list)
 
 
+def _save_lab_ok(r, a):
+    """apiSaveLab (2026-11-28, spec §3): THIS brand's lab with its switch and segment list; a bare {ok:true} never draws "no experiments" as data."""
+    if not isinstance(r.get("on"), bool) or not isinstance(r.get("segments"), list):
+        return False
+    if r.get("brand") is not None and r.get("brand") != a.get("brand"):
+        return False
+    return all(isinstance(g, dict) for g in r["segments"])
+
+
+def _save_lab_arm_ok(r, a):
+    """apiSaveLabArm {ok, armId, status} (engine/SaveLab.gs): never "paused" / "live" on the screen without the engine naming THIS arm and its status."""
+    return r.get("armId") == a.get("armId") and r.get("status") in SAVE_LAB_STATUSES
+
+
 SCHEMAS = {
     "apiBoot": lambda r, a: isinstance(r.get("tickets"), list) and isinstance(r.get("counts"), dict),
     "apiChanges": lambda r, a: isinstance(r.get("tickets"), list) and "version" in r,
@@ -706,6 +734,8 @@ SCHEMAS = {
     "apiCancelStats": _cancel_stats_ok,
     "apiCancelReasons": _cancel_reasons_ok,
     "apiBillingHealth": _billing_health_ok,
+    "apiSaveLab": _save_lab_ok,
+    "apiSaveLabArm": _save_lab_arm_ok,
 }
 
 

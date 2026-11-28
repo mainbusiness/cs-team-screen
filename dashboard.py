@@ -341,6 +341,105 @@ def reasons_view(per_brand):
             "model": any_data.get("model") or "", "next_run": any_data.get("next_run") or {}, "total": {"weeks": total_weeks, "all": total_all}}
 
 
+# Save Lab (Owner, 2026-11-28: "ושים גם בממשק המנהלים שיהיה לנו בקרה על זה, לראות את הנתונים של זה"; deliverables/save_lab_spec.md §3). The engine's
+# apiSaveLab per brand (engine/SaveLab.gs, numbers from save_lab.py): the switch, per segment ("annoyed" | "calm|<reason>") its offer arms and
+# wording arms, the weekly verdicts and today's challenger wording. Only the fields the card draws leave this module; a number that is not a number
+# becomes None ("—" on screen), never 0. Units as the routine writes them: save_rate = PERCENT 0..100, weight / p_best = fractions 0..1,
+# net_value_ils = ₪ per ticket (may be negative). spec = {type: control | percent | fixed_ils, value, cycles} (offer) or {instruction_he} (wording).
+# price_ils (optional, the brand's median subscription order) lets the activate dialog say what a percent offer costs.
+SAVE_LAB_TTL_S = 120          # daily numbers, but a pause by another manager shows within 2 minutes
+SAVE_LAB_ERR_TTL_S = 60
+SAVE_LAB_THIN_N = 30          # under this many tickets in an arm the screen says "מעט מדי" instead of a %
+SAVE_LAB_MAX_SEGMENTS = 40
+SAVE_LAB_MAX_ARMS = 60
+SL_WORD_RE = re.compile(r"^[a-z][a-z0-9_]{0,29}$")
+SL_WEEK_RE = re.compile(r"^\d{4}-W\d{2}$")
+SL_BLOCKED = ("fixed_amount_not_executable", "multi_cycle_not_executable", "loop_has_no_discount_write", "above_margin_guard")
+
+
+def _sl_num(v, lo=None, hi=None):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v in (float("inf"), float("-inf")):
+        return None
+    if (lo is not None and v < lo) or (hi is not None and v > hi):
+        return None
+    return round(float(v), 4)
+
+
+def _sl_str(v, n):
+    return v.strip()[:n] if isinstance(v, str) else ""
+
+
+def _sl_spec(sp, kind):
+    sp = sp if isinstance(sp, dict) else {}
+    if kind == "word":
+        return {"instruction_he": _sl_str(sp.get("instruction_he"), 300)}
+    t = sp.get("type")
+    cyc = sp.get("cycles")
+    cyc = int(cyc) if isinstance(cyc, (int, float)) and not isinstance(cyc, bool) and cyc == int(cyc) and 1 <= cyc <= 12 else None
+    if t == "control":
+        return {"type": "control"}
+    if t == "percent":
+        return {"type": "percent", "value": _sl_num(sp.get("value"), 0, 100), "cycles": cyc}
+    if t == "fixed_ils":
+        return {"type": "fixed_ils", "value": _sl_num(sp.get("value"), 0, 100000), "cycles": cyc}
+    return {"type": "unknown"}
+
+
+def _sl_arm(a, kind):
+    if not isinstance(a, dict) or not isinstance(a.get("id"), str) or not engine_proxy.SAVE_LAB_ARM_RE.match(a["id"]):
+        return None
+    kind = a.get("kind") if a.get("kind") in ("offer", "word") else kind
+    st = a.get("status") if a.get("status") in engine_proxy.SAVE_LAB_STATUSES else "unknown"
+    out = {"id": a["id"], "label_he": _sl_str(a.get("label_he"), 120) or a["id"], "kind": kind, "spec": _sl_spec(a.get("spec"), kind), "status": st,
+           "weight": _sl_num(a.get("weight"), 0, 1), "n": _nat(a.get("n")), "n_ripe14": _nat(a.get("n_ripe14")), "kept": _nat(a.get("kept")),
+           "paused": _nat(a.get("paused")), "lost": _nat(a.get("lost")), "stuck": _nat(a.get("stuck")), "save_rate": _sl_num(a.get("save_rate"), 0, 100),
+           "net_value_ils": _sl_num(a.get("net_value_ils"), -100000, 100000), "p_best": _sl_num(a.get("p_best"), 0, 1),
+           "override_n": _nat(a.get("override_n")), "since": _sl_str(a.get("since"), 30)}
+    if a.get("blocked_reason"):
+        out["blocked_reason"] = a["blocked_reason"] if a["blocked_reason"] in SL_BLOCKED else "other"
+    return out
+
+
+def _sl_verdict(x):
+    """A weekly verdict item as save_lab.py writes it: {segment, kind, arm}."""
+    if isinstance(x, dict) and isinstance(x.get("arm"), str) and engine_proxy.SAVE_LAB_ARM_RE.match(x["arm"]):
+        return {"arm": x["arm"], "segment": _sl_str(x.get("segment"), 40), "kind": x.get("kind") if x.get("kind") in ("offer", "word") else ""}
+    return None
+
+
+def savelab_norm(raw):
+    """One brand's apiSaveLab -> only what the card draws (the reply schema in engine_proxy already checked `on` and `segments`)."""
+    segs = []
+    for g_ in (raw.get("segments") or [])[:SAVE_LAB_MAX_SEGMENTS]:
+        if not isinstance(g_, dict):
+            continue
+        arms = {}
+        for k, kind in (("offer_arms", "offer"), ("word_arms", "word")):
+            lst = g_.get(k) if isinstance(g_.get(k), list) else []
+            arms[k] = [x for x in (_sl_arm(a, kind) for a in lst[:SAVE_LAB_MAX_ARMS]) if x]
+        temper, reason = g_.get("temper"), g_.get("reason")
+        segs.append({"key": _sl_str(g_.get("key"), 40), "temper": temper if isinstance(temper, str) and SL_WORD_RE.match(temper) else "",
+                     "reason": reason if isinstance(reason, str) and SL_WORD_RE.match(reason) else "", "n_open": _nat(g_.get("n_open")),
+                     "offer_arms": arms["offer_arms"], "word_arms": arms["word_arms"]})
+    weekly = []
+    for w in (raw.get("weekly") or []) if isinstance(raw.get("weekly"), list) else []:
+        if isinstance(w, dict) and SL_WEEK_RE.match(str(w.get("week", ""))):
+            weekly.append({"week": str(w["week"]), "note": _sl_str(w.get("note"), 400),
+                           "promoted": [r for r in map(_sl_verdict, w.get("promoted") if isinstance(w.get("promoted"), list) else []) if r][:SAVE_LAB_MAX_ARMS],
+                           "retired": [r for r in map(_sl_verdict, w.get("retired") if isinstance(w.get("retired"), list) else []) if r][:SAVE_LAB_MAX_ARMS]})
+    weekly.sort(key=lambda w: w["week"], reverse=True)
+    ch = []
+    for c in (raw.get("challengers_today") or []) if isinstance(raw.get("challengers_today"), list) else []:
+        if not isinstance(c, dict):
+            continue
+        status = _sl_str(c.get("status"), 200)
+        ch.append({"id": _sl_str(c.get("id"), 40), "segment": _sl_str(c.get("segment"), 40), "text_he": _sl_str(c.get("text_he"), 400),
+                   "state": status.split(":", 1)[0].strip() if status.split(":", 1)[0].strip() in ("live", "rejected", "skipped", "error") else "other"})
+    return {"ver": _nat(raw.get("ver")), "on": raw.get("on") is True, "switch": raw.get("switch") is True, "loop": raw.get("loop") is True,
+            "updated_at": _sl_str(raw.get("updated_at"), 40), "price_ils": _sl_num(raw.get("price_ils"), 1, 100000),
+            "segments": segs, "weekly": weekly[:8], "challengers_today": ch[:10]}
+
+
 def cancel_window(sel, today, n=CANCEL_DAYS):
     """The days the cancellations block shows: the last n ending today while the chosen day is among them, else the n ending on that day."""
     to = today if (date.fromisoformat(today) - date.fromisoformat(sel)).days < n else sel
@@ -1254,6 +1353,89 @@ def register(app, d):
             e = bh_get(u, b, period, now)
             brands[b] = dict(e["data"], stale=bool(e.get("stale")))
         return jsonify({"ok": True, "at": now, "period": period, "brands": brands})
+
+
+    # Save Lab (2026-11-28): the A/B tests of the subscription-save offers and wording, inside the cancellations area of "נתונים נוספים".
+    # A READ for admin + the read-only viewer; the controls go through the proxy (apiSaveLabArm, admin only) and drop this brand's copy (after_engine).
+    sl_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="cs-savelab")
+    sl_cache, sl_busy, sl_lock, sl_futs = {}, set(), threading.Lock(), []
+
+    def sl_fetch(u, b):
+        started = log.clock()
+        try:
+            try:
+                _, out = engine_proxy.call(d["engines"], cache.transport, cache.secret(), u, b, "apiSaveLab", {}, "he")
+            except Exception:                             # noqa: BLE001 — a failed read must never take the board down
+                app.logger.exception("save lab failed for %s", b)
+                out = {"ok": False, "error": "error"}
+            if out.get("ok"):
+                e = {"at": started, "data": savelab_norm(out), "state": "ok", "error": None}
+            else:
+                err = out.get("error") or "error"
+                state = "not_deployed" if err in CANCEL_NOT_DEPLOYED else "no_subscriptions" if err == "no_subscriptions" else "error"
+                e = {"at": started, "data": None, "state": state, "error": err}
+            with sl_lock:
+                prev = sl_cache.get(b)
+                if e["data"] is None and prev and prev.get("data"):
+                    e = dict(prev, error=e["error"], failed_at=started)      # the last good numbers, said to be old
+                sl_cache[b] = e
+        finally:
+            with sl_lock:
+                sl_busy.discard(b)
+
+    def sl_drain(timeout=10):
+        for f in list(sl_futs):
+            f.result(timeout=timeout)
+
+    def sl_forget(b, out=None):
+        """After an arm action reached the engine: the engine's own answer {armId, status} patches every segment's copy of that arm in the cached
+        lab at once (a read while the re-read runs never shows the old status), and the copy is stale, so the next board read asks the engine."""
+        with sl_lock:
+            e = sl_cache.get(b)
+            if not e:
+                return
+            data = e.get("data")
+            if (data and isinstance(out, dict) and out.get("ok") and isinstance(out.get("armId"), str)
+                    and out.get("status") in engine_proxy.SAVE_LAB_STATUSES):
+                data = json.loads(json.dumps(data))
+                for g_ in data.get("segments") or []:
+                    for a in g_.get("offer_arms", []) + g_.get("word_arms", []):
+                        if a.get("id") == out["armId"]:
+                            a["status"] = out["status"]
+            sl_cache[b] = dict(e, data=data, at=0)
+
+    @app.get("/api/dash/save-lab")
+    def dash_save_lab():
+        """Owner, 2026-11-28: control over the save-offer A/B tests. Admin + viewer (like the cancellations cards); never waits for the engine."""
+        u, err = d["api_user"]()
+        if err:
+            return err
+        if not can_see_stats(u):
+            return d["json_error"]("forbidden_role", 403, d["ui_lang"](u))
+        now = log.clock()
+        force = request.args.get("refresh") == "1" and "admin" in u.get("roles", [])   # a viewer never forces an engine re-read
+        per = {}
+        for b in [b for b in u.get("brands", []) if b in d["engines"]]:
+            with sl_lock:
+                e = sl_cache.get(b) or {}
+                ttl = SAVE_LAB_ERR_TTL_S if (e.get("data") is None or e.get("failed_at")) else SAVE_LAB_TTL_S
+                if e.get("state") == "not_deployed":
+                    ttl = SAVE_LAB_TTL_S
+                start = (force or not e or now - float(e.get("failed_at") or e.get("at") or 0) > ttl) and b not in sl_busy
+                if start:
+                    sl_busy.add(b)
+                busy = b in sl_busy
+            if start:
+                sl_futs.append(sl_pool.submit(sl_fetch, u, b))
+                del sl_futs[:-50]
+            if e.get("state") == "no_subscriptions":
+                continue
+            per[b] = {"state": e.get("state") or "pending", "busy": busy, "error": e.get("error"), "stale": bool(e.get("failed_at")), "data": e.get("data")}
+        return jsonify({"ok": True, "at": now, "busy": any(v["busy"] for v in per.values()), "brands": per, "thin_n": SAVE_LAB_THIN_N,
+                        "can_control": "admin" in u.get("roles", [])})
+
+    app.extensions["cs"]["savelab_drain"] = sl_drain
+    app.extensions["cs"]["savelab_forget"] = sl_forget
 
     @app.post("/api/<brand>/activity")
     def activity(brand):

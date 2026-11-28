@@ -1314,7 +1314,7 @@
   // no write control is drawn for him. VIEWER_FNS mirrors engine_proxy.VIEWER_FNS (a test compares the two lists).
   function isViewer() { return !!S.me && S.me.engine_role === 'viewer'; }
   const VIEWER_FNS = ['apiBoot', 'apiStatus', 'apiTicket', 'apiTicketExtras', 'apiTicketFull', 'apiTicketLite', 'apiChanges', 'apiTickets', 'apiSearch', 'apiAutoCancelList',
-    'apiAutoReplyList', 'apiWaPhotoGet', 'apiDayStats', 'apiCancelStats', 'apiCancelReasons', 'apiBillingHealth'];
+    'apiAutoReplyList', 'apiWaPhotoGet', 'apiDayStats', 'apiCancelStats', 'apiCancelReasons', 'apiBillingHealth', 'apiSaveLab'];
 
   function route() {
     const r = parseHash();
@@ -5888,13 +5888,29 @@
       if (it.review === 'problem') return h('span', { class: 'chip bad' }, tx('ar_reviewed_problem', { u: it.reviewedBy || '—' }));
       return h('span', { class: 'chip st-action', text: t('ar_pending') });
     }
+    /** The customer message an auto-reply answered: its id (email) / signature (WhatsApp); older records: the last customer message
+     *  written before the reply was queued (or due / sent); nothing to go by: the latest. */
+    function arAnsweredMessage(conv, it) {
+      const cust = conv.filter(function (m) { return m.who === 'customer'; });
+      const byKey = cust.find(function (m) { return (it.answeredId && m.id === it.answeredId) || (it.answeredSig && m.sig === it.answeredSig); });
+      if (byKey) return byKey;
+      const lim = Date.parse(it.queuedAt || it.dueAt || it.sentAt || '');
+      if (isFinite(lim)) {
+        const before = cust.filter(function (m) { const at = Date.parse(m.at || ''); return isFinite(at) && at <= lim; });
+        if (before.length) return before[before.length - 1];
+      }
+      return cust[cust.length - 1];
+    }
     async function question(it, slot) {
       if (it.question || it.lastMessage) { clear(slot); add(slot, messageBody(it.question || it.lastMessage)); return; }
-      const mk = S.brand + '|' + (it.ticketId || it.id);
+      // the message THIS reply answered, not the ticket's latest one (2026-11-26: two auto-replies of one ticket both showed its newest
+      // message, so a reply to "thanks" looked like a reply to a later medical update). One cache entry per reply, not per ticket.
+      const when = it.queuedAt || it.dueAt || it.sentAt || '';
+      const mk = S.brand + '|' + (it.ticketId || it.id) + '|' + (it.answeredId || it.answeredSig || when);
       if (typeof S.autoMsg[mk] === 'string') { clear(slot); add(slot, S.autoMsg[mk] ? messageBody(S.autoMsg[mk]) : '—'); return; }
       const r = await fetchTicket(S.brand, it.ticketId || it.id, false);
       const conv = (r.ok && r.extras && r.extras.conversation) || [];
-      const last = conv.filter(function (m) { return m.who === 'customer'; }).pop();
+      const last = arAnsweredMessage(conv, it);
       S.autoMsg[mk] = last ? String(last.text || '') : '';
       const live = document.querySelector('.ar-item[data-id="' + CSS.escape(String(it.id)) + '"] .ar-q');
       const el = live || slot;
@@ -8186,6 +8202,317 @@
       cr.el.append(h('div', { class: 'muted small cr-how', 'data-test': 'cr-how', text: crT('how', { m: x.model || 'AI' }) }));
     }
 
+    /** Save Lab (Owner, 2026-11-28: "ושים גם בממשק המנהלים שיהיה לנו בקרה על זה, לראות את הנתונים של זה"; deliverables/save_lab_spec.md §3,
+     *  engine/SaveLab.gs + save_lab.py). The A/B tests of the subscription-save offers and wording, in the cancellations area of "נתונים נוספים"
+     *  (house rule: new data goes into the screen that already shows its entity). Per brand: the switch + last update; this week's verdicts; today's
+     *  new wording; ONE list of what is being tested (an arm's status is the arm's, so its control is drawn once, never per segment); then per segment
+     *  (temper x reason) the arms that ran there with weight / tickets / stayed / ₪ per ticket / P(best) / agent overrides, the leader marked.
+     *  Admin + the read-only viewer see it; only an admin gets controls. Retired arms are history: one collapsed line. ONE element, repainted only
+     *  when its signature changed. Units as the routine writes them: save_rate PERCENT, weight / p_best 0..1. */
+    const SLL = ({
+      he: { title: 'מעבדת השימור — מה משכנע לקוחות להישאר', sub: 'בדיקות A/B של הצעות וניסוחים לשימור מנוי · מתעדכן פעם ביום', ro: 'צפייה בלבד',
+        on: 'פועלת', off: 'כבויה', idle: 'עוד לא התחילה', off_note: 'המעבדה כבויה — כל לקוח מקבל את ההודעה הרגילה.',
+        idle_note: 'המתג דלוק, אבל הריצה היומית הראשונה עוד לא רצה — כל לקוח מקבל בינתיים את ההודעה הרגילה.',
+        loop_note: 'מנויים ב-Loop: אין עדיין דרך לתת הנחה מהמערכת, אז בודקים כאן רק ניסוחים.',
+        updated: 'עודכן {t}', loading: 'קורא את הנתונים…', unavail: 'עוד לא זמין במנוע של: {b}', brand_err: 'לא הצלחנו לקרוא את {b} — ננסה שוב לבד.',
+        stale: 'הנתונים ישנים: הקריאה האחרונה נכשלה.', none_brand: 'אין עדיין נתונים.',
+        arms_h: 'מה בודקים', res_h: 'התוצאות לפי סוג לקוח', seg_open: '{n} פתוחות עכשיו', empty_segs: 'עוד אין פניות: {s}',
+        k_offer: 'הצעה', k_word: 'ניסוח', c_arm: 'מה בודקים', c_kind: 'סוג', c_status: 'מצב', c_weight: 'משקל', c_n: 'פניות', c_rate: 'נשארו', c_net: '₪ לפנייה',
+        c_best: 'סיכוי שהכי טוב', c_over: 'שינו את ההצעה', c_act: 'פעולה', thin: 'מעט מדי', lead: '🏆 מוביל',
+        s_live: 'רץ', s_paused: 'מושהה', s_proposed: 'מחכה לאישור', s_retired: 'הופסק', s_default: 'ברירת מחדל', s_unknown: 'לא ידוע',
+        b_fixed_amount_not_executable: 'אי אפשר להפעיל: אין עדיין דרך לתת הנחה בסכום קבוע', b_multi_cycle_not_executable: 'אי אפשר להפעיל: אין עדיין דרך לתת הנחה על כמה הזמנות',
+        b_loop_has_no_discount_write: 'אי אפשר להפעיל: במנויים של Loop אין עדיין דרך לתת הנחה מהמערכת', b_above_margin_guard: 'אי אפשר להפעיל: ההנחה גבוהה מהתקרה שנקבעה',
+        b_other: 'אי אפשר להפעיל: המנוע לא מאשר אותה', b_bad_instruction: 'אי אפשר להפעיל: הניסוח לא עובר את הבדיקות',
+        pause: '⏸ להשהות', pause_arm: 'ללחוץ שוב להשהות', resume: '▶ להמשיך', resume_arm: 'ללחוץ שוב להמשיך', activate: '✅ להפעיל', working: 'רגע…',
+        act_title: 'להפעיל את ההצעה?', act_title_w: 'להפעיל את הניסוח?', act_cost: '{o} · עולה בערך ₪{c} ללקוח שנשאר', act_nocost: '{o} · כמה זה עולה ללקוח שנשאר עוד לא ידוע',
+        act_how: 'זה מתחיל אצל חלק קטן מהלקוחות, וגדל רק אם זה באמת שומר יותר. אפשר להשהות בכל רגע.', act_ok: 'להפעיל',
+        o_pct1: '{p}% על ההזמנה הבאה', o_pctN: '{p}% על כל אחת מ-{n} ההזמנות הבאות', o_ils1: '₪{a} הנחה על ההזמנה הבאה', o_ilsN: '₪{a} הנחה על כל אחת מ-{n} ההזמנות הבאות',
+        o_ctrl: 'בלי שינוי — מה שעונים היום', done_pause: 'הושהה ✓', done_resume: 'ממשיך ✓', done_activate: 'הופעל ✓', fail: 'לא בוצע: {m}',
+        e_bad_state: 'המצב השתנה בינתיים — הנתונים מתרעננים', e_not_found: 'הבדיקה הזאת כבר לא קיימת', e_arm_refused: 'המנוע לא מאשר להפעיל אותה',
+        over_t: 'כמה פעמים נציג שינה את ההצעה לפני השליחה. הפניות האלה לא נספרות.', attic: 'הופסקו ({n})',
+        wk_h: 'ההחלטות של השבוע (שבוע {w})', wk_up: 'עלו לברירת מחדל: ', wk_down: 'הופסקו: ', wk_none: 'עוד אין החלטה שבועית — הראשונה ביום שישי.', wk_same: 'השבוע אין שינוי.',
+        ch_h: 'ניסוח חדש היום', ch_live: 'נכנס לבדיקה', ch_rejected: 'נפסל בבדיקות, לא נכנס', ch_none: 'היום לא נכנס ניסוח חדש.',
+        how: 'איך לקרוא: "נשארו" = מתוך מי שביקש לבטל, כמה נשארו או השהו. "₪ לפנייה" = כמה נשאר לנו בממוצע מכל פנייה אחרי עלות ההנחה. "סיכוי שהכי טוב" = כמה בטוחים שזה הכי טוב בקבוצה שלו. פחות מ-{n} פניות = "מעט מדי". פנייה שנציג שינה בה את ההצעה לא נספרת.',
+        t_annoyed: 'לקוח עצבני', t_calm: 'רגוע', t_other: 'אחר',
+        r_no_results: 'לא רואה תוצאות', r_too_much_stock: 'יש לו יותר מדי במלאי', r_expensive: 'יקר לו', r_not_aware: 'לא ידע שזה מנוי', r_try_first: 'רוצה לנסות קודם',
+        r_other: 'סיבה אחרת' },
+      en: { title: 'Save Lab — what convinces customers to stay', sub: 'A/B tests of subscription-save offers and wording · updated daily', ro: 'read-only',
+        on: 'on', off: 'off', idle: 'not started', off_note: 'The lab is off — every customer gets the usual reply.',
+        idle_note: 'The switch is on, but the first daily run has not happened yet — everyone gets the usual reply meanwhile.',
+        loop_note: 'Loop subscriptions: there is no way yet to give a discount from the system, so only wording is tested here.',
+        updated: 'updated {t}', loading: 'Reading the data…', unavail: 'Not available yet in the engine of: {b}', brand_err: 'Could not read {b} — trying again by itself.',
+        stale: 'Old data: the last read failed.', none_brand: 'No data yet.',
+        arms_h: 'What is being tested', res_h: 'Results by type of customer', seg_open: '{n} open now', empty_segs: 'No tickets yet: {s}',
+        k_offer: 'offer', k_word: 'wording', c_arm: 'Tested', c_kind: 'Type', c_status: 'Status', c_weight: 'Weight', c_n: 'Tickets', c_rate: 'Stayed', c_net: '₪ per ticket',
+        c_best: 'Chance it is best', c_over: 'Offer changed', c_act: 'Action', thin: 'too few', lead: '🏆 leading',
+        s_live: 'running', s_paused: 'paused', s_proposed: 'awaiting approval', s_retired: 'stopped', s_default: 'default', s_unknown: 'unknown',
+        b_fixed_amount_not_executable: 'Cannot be activated: no way yet to give a fixed-amount discount', b_multi_cycle_not_executable: 'Cannot be activated: no way yet to discount several orders',
+        b_loop_has_no_discount_write: 'Cannot be activated: no way yet to give a discount on Loop subscriptions', b_above_margin_guard: 'Cannot be activated: the discount is above the set ceiling',
+        b_other: 'Cannot be activated: the engine refuses it', b_bad_instruction: 'Cannot be activated: the wording does not pass the checks',
+        pause: '⏸ Pause', pause_arm: 'Click again to pause', resume: '▶ Resume', resume_arm: 'Click again to resume', activate: '✅ Activate', working: 'One moment…',
+        act_title: 'Activate this offer?', act_title_w: 'Activate this wording?', act_cost: '{o} · costs about ₪{c} per customer who stays', act_nocost: '{o} · the cost per customer who stays is not known yet',
+        act_how: 'It starts with a small share of customers and grows only if it really saves more. You can pause it any time.', act_ok: 'Activate',
+        o_pct1: '{p}% off the next order', o_pctN: '{p}% off each of the next {n} orders', o_ils1: '₪{a} off the next order', o_ilsN: '₪{a} off each of the next {n} orders',
+        o_ctrl: 'No change — today\'s reply', done_pause: 'Paused ✓', done_resume: 'Running ✓', done_activate: 'Activated ✓', fail: 'Not done: {m}',
+        e_bad_state: 'It changed meanwhile — refreshing', e_not_found: 'This test no longer exists', e_arm_refused: 'The engine refuses to activate it',
+        over_t: 'How often an agent changed the offer before sending. Those tickets are not counted.', attic: 'Stopped ({n})',
+        wk_h: 'This week\'s verdicts (week {w})', wk_up: 'Became the default: ', wk_down: 'Stopped: ', wk_none: 'No weekly verdict yet — the first one is on Friday.', wk_same: 'No change this week.',
+        ch_h: 'New wording today', ch_live: 'entered the test', ch_rejected: 'failed the checks, not used', ch_none: 'No new wording today.',
+        how: 'How to read it: "Stayed" = of the customers who asked to cancel, how many stayed or paused. "₪ per ticket" = what we keep on average per ticket after the discount cost. "Chance it is best" = how sure we are it is the best in its group. Under {n} tickets = "too few". A ticket where an agent changed the offer is not counted.',
+        t_annoyed: 'annoyed customer', t_calm: 'calm', t_other: 'other',
+        r_no_results: 'no results', r_too_much_stock: 'too much stock', r_expensive: 'too expensive', r_not_aware: 'did not know it is a subscription', r_try_first: 'wants to try first',
+        r_other: 'other reason' }
+    })[LANG === 'en' ? 'en' : 'he'];
+    const sl = { el: null, data: null, sig: '', brand: '', picked: false, at: 0, busy: false, err: null, again: null, act: {}, msg: {} };
+    function slT(k, v) { let s = SLL[k] || k; Object.keys(v || {}).forEach(function (a) { s = s.split('{' + a + '}').join(String(v[a])); }); return s; }
+    function slCanControl() { return !!(S.me && S.me.is_admin && !isViewer() && sl.data && sl.data.can_control === true); }
+    function slStrip() {
+      if (!sl.el) sl.el = h('section', { class: 'dash-sl', id: 'dash-sl', 'data-test': 'sl', 'aria-live': 'polite' });
+      paintSl(true);
+      return sl.el;
+    }
+    function slSeg(g) {
+      if (g.temper === 'annoyed') return SLL.t_annoyed;
+      return (SLL['t_' + g.temper] || SLL.t_other) + ' · ' + (SLL['r_' + g.reason] || SLL.r_other);
+    }
+    function slSegKey(key) {
+      const p = String(key || '').split('|');
+      return key ? slSeg({ temper: p[0], reason: p[1] || '' }) : '';
+    }
+    function slNum(v) { return Math.round(v * 10) / 10; }
+    /** The offer in plain words, from the numbers the engine executes (spec), never from a free label. */
+    function slOffer(a) {
+      const sp = a.spec || {};
+      const n = sp.cycles && sp.cycles > 1 ? sp.cycles : 1;
+      if (sp.type === 'percent' && typeof sp.value === 'number') return slT(n > 1 ? 'o_pctN' : 'o_pct1', { p: slNum(sp.value), n: n });
+      if (sp.type === 'fixed_ils' && typeof sp.value === 'number' && sp.value > 0) return slT(n > 1 ? 'o_ilsN' : 'o_ils1', { a: slNum(sp.value), n: n });
+      if (sp.type === 'control') return SLL.o_ctrl;
+      return a.label_he;
+    }
+    /** ₪ per customer who stays: a fixed amount is itself; a percent needs the brand's median order (price_ils); unknown -> null. */
+    function slCost(a, price) {
+      const sp = a.spec || {}, n = sp.cycles || 1;
+      if (sp.type === 'fixed_ils' && typeof sp.value === 'number') return Math.round(sp.value * n);
+      if (sp.type === 'percent' && typeof sp.value === 'number' && typeof price === 'number') return Math.round(price * sp.value / 100 * n);
+      return null;
+    }
+    function slPctF(v) { return typeof v === 'number' ? Math.round(v * 1000) / 10 + '%' : '—'; }     // a fraction 0..1
+    function slPctP(v) { return typeof v === 'number' ? slNum(v) + '%' : '—'; }                       // already a percent
+    function slIls(v) { return typeof v === 'number' ? (v < 0 ? '-' : '') + '₪' + slNum(Math.abs(v)) : '—'; }
+    /** The leader is marked only when it is clearly ahead (P(best) >= SL_LEAD_P, enough tickets): 53% vs 47% is a coin, not a winner. */
+    const SL_LEAD_P = 0.75;
+    function slLeader(arms, thin) {
+      let best = null;
+      arms.forEach(function (a) {
+        if (['live', 'default', 'paused'].indexOf(a.status) < 0 || typeof a.p_best !== 'number' || !(a.n >= thin)) return;
+        if (!best || a.p_best > best.p_best) best = a;
+      });
+      return best && best.p_best >= SL_LEAD_P ? best.id : null;
+    }
+    /** Text the routine wrote can carry machine words ("calm|not_aware", "2026-11-28", "2026-W48"): shown in the owner's words. */
+    function slText(v) {
+      return String(v || '').replace(/\b(\d{4})-W(\d{2})\b/g, function (_m, _y, w) { return (LANG === 'en' ? 'week ' : 'שבוע ') + (+w); })
+        .replace(/\b(annoyed|calm\|[a-z_]+)\b/g, function (k) { return slSegKey(k); })
+        .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, function (_m, _y, mo, d) { return (+d) + '.' + (+mo); });
+    }
+    function slArmsOf(d0) {
+      const seen = {}, out = [];
+      (d0.segments || []).forEach(function (g) { g.offer_arms.concat(g.word_arms).forEach(function (a) { if (!seen[a.id]) { seen[a.id] = 1; out.push(a); } }); });
+      return out;
+    }
+    function slSetStatus(d0, id, status) {
+      (d0.segments || []).forEach(function (g) { g.offer_arms.concat(g.word_arms).forEach(function (a) { if (a.id === id) a.status = status; }); });
+    }
+    async function slDo(b, a, action) {
+      const k = b + '|' + a.id;
+      if (sl.act[k]) return;
+      const d0 = (sl.data.brands[b] || {}).data || {};
+      if (action === 'activate') {
+        const word = a.kind === 'word';
+        const cost = word ? null : slCost(a, d0.price_ils);
+        const ok = await confirmDlg({ title: word ? SLL.act_title_w : SLL.act_title, ok: SLL.act_ok,
+          body: word ? '' : (cost === null ? slT('act_nocost', { o: slOffer(a) }) : slT('act_cost', { o: slOffer(a), c: cost })),
+          extra: h('div', { class: 'sl-dlg', 'data-test': 'sl-dlg' }, word ? h('blockquote', { dir: 'auto', class: 'm0', text: (a.spec && a.spec.instruction_he) || a.label_he }) : null,
+            h('p', { class: 'm0 mt8 muted small', text: SLL.act_how })) });
+        if (!ok) return;
+      }
+      sl.act[k] = true; delete sl.msg[k];
+      paintSl();
+      let r;
+      try { r = await engine('apiSaveLabArm', { armId: a.id, action: action }, b); } catch (e) { r = null; }
+      delete sl.act[k];
+      if (r && r.ok && r.armId === a.id && typeof r.status === 'string') {
+        slSetStatus(d0, a.id, r.status);                  // the engine's own word for the new state, on every segment's copy; the full read follows
+        sl.msg[k] = { ok: true, text: SLL['done_' + action] };
+        sl.at = 0;
+        setTimeout(function () { loadSl(true); }, 300);
+      } else {
+        const why = r && r.error && SLL['e_' + r.error] ? SLL['e_' + r.error] : (r && (r.msg || r.error)) || t('err_bad_engine');
+        sl.msg[k] = { ok: false, text: slT('fail', { m: why }) };
+        if (r && r.error === 'bad_state') setTimeout(function () { loadSl(true); }, 300);
+      }
+      paintSl(true);
+    }
+    /** The arms ONCE: what is tested, its status, why it cannot run, and (admin) its one control. */
+    function slArmList(b, d0) {
+      const ctl = slCanControl();
+      const arms = slArmsOf(d0);
+      const cur = arms.filter(function (a) { return a.status !== 'retired'; });
+      const gone = arms.filter(function (a) { return a.status === 'retired'; });
+      const tb = h('table', { class: 'dash-table sl-table sl-arms', 'data-test': 'sl-arms' }, h('thead', null, h('tr', null,
+        [SLL.c_arm, SLL.c_kind, SLL.c_status].concat(ctl ? [SLL.c_act] : []).map(function (c) { return h('th', { text: c }); }))));
+      const body = h('tbody');
+      cur.forEach(function (a) {
+        const k = b + '|' + a.id, m = sl.msg[k];
+        const blocked = a.status === 'proposed' && a.blocked_reason;
+        const detail = a.kind === 'offer' ? (a.label_he !== slOffer(a) ? slOffer(a) : '') : ((a.spec && a.spec.instruction_he) || '');
+        let act = null;
+        if (ctl) {
+          let btn = null;
+          if (sl.act[k]) btn = h('button', { type: 'button', class: 'btn small', disabled: true, text: SLL.working });
+          else if (a.status === 'live') btn = armed(SLL.pause, SLL.pause_arm, 'small ghost', function () { slDo(b, a, 'pause'); });
+          else if (a.status === 'paused') btn = armed(SLL.resume, SLL.resume_arm, 'small', function () { slDo(b, a, 'resume'); });
+          else if (a.status === 'proposed' && blocked) btn = h('button', { type: 'button', class: 'btn small', disabled: true, title: SLL['b_' + a.blocked_reason] || SLL.b_other, text: SLL.activate });   // the reason is written next to it
+          else if (a.status === 'proposed') btn = h('button', { type: 'button', class: 'btn small primary', text: SLL.activate, onclick: function () { slDo(b, a, 'activate'); } });
+          if (btn) btn.setAttribute('data-test', 'sl-act');
+          act = h('td', { 'data-l': btn || m ? SLL.c_act : null }, btn, m ? h('div', { class: 'small ' + (m.ok ? 'sl-ok' : 'sl-err'), role: m.ok ? 'status' : 'alert', 'data-test': 'sl-msg', text: m.text }) : null);
+        }
+        body.append(h('tr', { class: 'sl-arm' + (a.status === 'paused' ? ' sl-off' : ''), 'data-test': 'sl-arm-row', 'data-arm': a.id, 'data-status': a.status },
+          h('td', null, h('b', { dir: 'auto', text: slText(a.label_he) }), detail ? h('div', { class: 'muted small', dir: 'auto', text: detail }) : null,
+            blocked ? h('div', { class: 'small sl-blocked', 'data-test': 'sl-blocked', text: SLL['b_' + a.blocked_reason] || SLL.b_other }) : null),
+          h('td', { 'data-l': SLL.c_kind, text: a.kind === 'offer' ? SLL.k_offer : SLL.k_word }),
+          h('td', { 'data-l': SLL.c_status }, h('span', { class: 'sl-st sl-st-' + a.status, 'data-test': 'sl-status', text: SLL['s_' + a.status] || SLL.s_unknown })),
+          act));
+      });
+      tb.append(body);
+      const box = h('div', { class: 'sl-armlist' }, h('h5', { text: SLL.arms_h }), h('div', { class: 'table-wrap' }, tb));
+      if (gone.length) box.append(h('details', { class: 'sl-attic', 'data-test': 'sl-attic' }, h('summary', { class: 'small muted', text: slT('attic', { n: gone.length }) }),
+        h('ul', { class: 'small' }, gone.map(function (a) { return h('li', { dir: 'auto', text: slText(a.label_he) + (a.since ? ' · ' + crDay(a.since.slice(0, 10)) : '') }); }))));
+      return box;
+    }
+    function slResRows(arms, kind, thin, body) {
+      const ran = arms.filter(function (a) { return a.status !== 'retired' && a.status !== 'proposed' && ((a.weight || 0) > 0 || (a.n || 0) > 0); });
+      if (!ran.length) return;
+      const lead = slLeader(ran, thin);
+      body.append(h('tr', { class: 'sl-group' }, h('td', { colspan: 7 }, h('b', { text: kind === 'offer' ? SLL.k_offer : SLL.k_word }))));
+      ran.forEach(function (a) {
+        const thinRow = !(a.n >= thin);
+        body.append(h('tr', { class: 'sl-res' + (a.id === lead ? ' sl-lead' : '') + (a.status === 'paused' ? ' sl-off' : ''), 'data-test': 'sl-res', 'data-arm': a.id },
+          h('td', null, h('span', { dir: 'auto', text: slText(a.label_he) }), a.id === lead ? h('span', { class: 'chip sl-lead-chip', 'data-test': 'sl-lead', text: SLL.lead }) : null,
+            a.status === 'paused' ? h('span', { class: 'muted small', text: ' · ' + SLL.s_paused }) : null),
+          h('td', { 'data-l': SLL.c_weight, 'data-test': 'sl-weight' }, h('bdi', { dir: 'ltr', text: slPctF(a.weight) })),
+          h('td', { 'data-l': SLL.c_n, 'data-test': 'sl-n', text: typeof a.n === 'number' ? String(a.n) : '—' }),
+          h('td', { 'data-l': SLL.c_rate, 'data-test': 'sl-rate' }, thinRow ? h('span', { class: 'muted', text: SLL.thin }) : h('bdi', { dir: 'ltr', text: slPctP(a.save_rate) })),
+          h('td', { 'data-l': SLL.c_net, 'data-test': 'sl-net' }, h('bdi', { dir: 'ltr', class: thinRow ? 'muted' : null, text: thinRow ? '—' : slIls(a.net_value_ils) })),
+          h('td', { 'data-l': SLL.c_best, 'data-test': 'sl-best' }, h('bdi', { dir: 'ltr', class: thinRow ? 'muted' : null, text: thinRow ? '—' : slPctF(a.p_best) })),
+          h('td', { 'data-l': SLL.c_over, 'data-test': 'sl-over', title: SLL.over_t, text: typeof a.override_n === 'number' ? String(a.override_n) : '—' })));
+      });
+    }
+    function slBrand(b, x, thin) {
+      const box = h('div', { class: 'sl-brand', 'data-test': 'sl-brand', 'data-brand': b });
+      const d0 = x.data;
+      if (x.stale) box.append(h('div', { class: 'note-box warn', 'data-test': 'sl-stale', text: SLL.stale }));
+      if (!d0) { box.append(h('div', { class: 'muted', text: x.busy ? SLL.loading : SLL.none_brand })); return box; }
+      if (!d0.on) box.append(h('div', { class: 'note-box warn', 'data-test': 'sl-off-note', text: d0.switch ? SLL.idle_note : SLL.off_note }));
+      if (d0.loop) box.append(h('div', { class: 'note-box', 'data-test': 'sl-loop-note', text: SLL.loop_note }));
+      const names = {};
+      slArmsOf(d0).forEach(function (a) { names[a.id] = slText(a.label_he); });
+      // this week's verdicts: what changed in the replies customers get
+      const wk = (d0.weekly || [])[0];
+      const wbox = h('div', { class: 'sl-week', 'data-test': 'sl-week' });
+      const vline = function (r) { return (names[r.arm] || r.arm) + (r.segment ? ' (' + slSegKey(r.segment) + ')' : ''); };
+      if (!wk) wbox.append(h('div', { class: 'muted small', text: SLL.wk_none }));
+      else {
+        wbox.append(h('h5', { text: slT('wk_h', { w: +String(wk.week).split('-W')[1] || wk.week }) }));
+        if (wk.promoted.length) wbox.append(h('div', { 'data-test': 'sl-promoted' }, h('b', { text: '✅ ' + SLL.wk_up }), wk.promoted.map(vline).join(' · ')));
+        if (wk.retired.length) wbox.append(h('div', { 'data-test': 'sl-retired' }, h('b', { text: '⛔ ' + SLL.wk_down }), wk.retired.map(vline).join(' · ')));
+        if (!wk.promoted.length && !wk.retired.length) wbox.append(h('div', { class: 'muted small', text: SLL.wk_same }));
+        if (wk.note) wbox.append(h('div', { class: 'muted small', dir: 'auto', 'data-test': 'sl-week-note', text: slText(wk.note) }));
+      }
+      box.append(wbox);
+      const ch = (d0.challengers_today || []).filter(function (c) { return (c.state === 'live' || c.state === 'rejected') && c.text_he; });
+      box.append(h('div', { class: 'sl-ch', 'data-test': 'sl-ch' }, h('h5', { text: SLL.ch_h }),
+        ch.length ? ch.map(function (c) {
+          return h('div', { class: 'sl-ch-item' + (c.state === 'live' ? '' : ' sl-off'), 'data-test': 'sl-ch-item', 'data-state': c.state },
+            h('div', { class: 'small' }, h('b', { text: c.state === 'live' ? '🧪 ' + SLL.ch_live : SLL.ch_rejected }), c.segment ? h('span', { class: 'muted', text: ' · ' + slSegKey(c.segment) }) : null),
+            h('blockquote', { dir: 'auto', 'data-test': 'sl-ch-text', text: c.text_he }));
+        }) : h('div', { class: 'muted small', 'data-test': 'sl-ch-none', text: SLL.ch_none })));
+      if (!slArmsOf(d0).length) { box.append(h('div', { class: 'muted', 'data-test': 'sl-empty', text: SLL.none_brand })); return box; }
+      box.append(slArmList(b, d0));
+      // per segment: only the arms that ran there; a segment with no ticket at all is one line, not an empty table
+      const res = h('div', { class: 'sl-results' }, h('h5', { text: SLL.res_h }));
+      const empty = [];
+      d0.segments.forEach(function (g) {
+        const any = g.offer_arms.concat(g.word_arms).some(function (a) { return (a.n || 0) > 0; }) || (g.n_open || 0) > 0;
+        if (!any) { empty.push(slSeg(g)); return; }
+        const sec = h('div', { class: 'sl-seg', 'data-test': 'sl-seg', 'data-seg': g.key });
+        sec.append(h('div', { class: 'sl-seg-h' }, h('b', { text: slSeg(g) }), typeof g.n_open === 'number' ? h('span', { class: 'muted small', text: ' · ' + slT('seg_open', { n: g.n_open }) }) : null));
+        const tb = h('table', { class: 'dash-table sl-table', 'data-test': 'sl-table' }, h('thead', null, h('tr', null,
+          [SLL.c_arm, SLL.c_weight, SLL.c_n, SLL.c_rate, SLL.c_net, SLL.c_best, SLL.c_over].map(function (c) { return h('th', { text: c }); }))));
+        const body = h('tbody');
+        slResRows(g.offer_arms, 'offer', thin, body);
+        slResRows(g.word_arms, 'word', thin, body);
+        tb.append(body);
+        sec.append(h('div', { class: 'table-wrap' }, tb));
+        res.append(sec);
+      });
+      if (empty.length) res.append(h('div', { class: 'muted small', 'data-test': 'sl-empty-segs', text: slT('empty_segs', { s: empty.join(' · ') }) }));
+      box.append(res);
+      return box;
+    }
+    function paintSl(force) {
+      if (!sl.el) return;
+      const x = sl.data;
+      // the signature is what is DRAWN: a read that only moved `at` / `busy` never rebuilds the card (an armed button keeps its second click)
+      const drawn = x ? Object.keys(x.brands || {}).map(function (b) { const o = x.brands[b]; return [b, o.state, o.stale, o.data]; }) : null;
+      const sig = JSON.stringify([drawn, x && x.can_control, sl.brand, sl.err, sl.msg, sl.act]);
+      if (!force && sig === sl.sig) return;
+      sl.sig = sig;
+      clear(sl.el);
+      sl.el.append(h('div', { class: 'live-head' }, h('h3', { text: '🧪 ' + SLL.title }), h('span', { class: 'muted small', text: SLL.sub + (isViewer() ? ' · ' + SLL.ro : '') })));
+      if (sl.err) sl.el.append(h('div', { class: 'err-box', role: 'alert', 'data-test': 'sl-err', text: sl.err }));
+      if (!x) { sl.el.append(h('div', { class: 'muted', 'data-test': 'sl-loading', text: SLL.loading })); return; }
+      const brands = Object.keys(x.brands || {});
+      const unav = brands.filter(function (b) { return x.brands[b].state === 'not_deployed'; });
+      const bad = brands.filter(function (b) { return x.brands[b].state === 'error' && !x.brands[b].data; });
+      if (unav.length) sl.el.append(h('div', { class: 'note-box warn', 'data-test': 'sl-unavailable', text: slT('unavail', { b: crNames(unav) }) }));
+      if (bad.length) sl.el.append(h('div', { class: 'note-box warn', 'data-test': 'sl-brand-err', text: slT('brand_err', { b: crNames(bad) }) }));
+      const shown = brands.filter(function (b) { return unav.indexOf(b) < 0 && bad.indexOf(b) < 0; });
+      if (!shown.length) { if (!unav.length && !bad.length) sl.el.append(h('div', { class: 'muted', text: x.busy ? SLL.loading : SLL.none_brand })); return; }
+      // every brand's switch on one line, then the chosen brand
+      const sw = h('div', { class: 'sl-switches', 'data-test': 'sl-switches' });
+      shown.forEach(function (b) {
+        const d0 = x.brands[b].data;
+        sw.append(h('span', { class: 'sl-sw', 'data-test': 'sl-switch', 'data-brand': b, 'data-on': d0 ? String(d0.on) : '' },
+          h('b', { text: brandName(b) + ': ' }), d0 ? (d0.on ? '🟢 ' + SLL.on : '⚪ ' + (d0.switch ? SLL.idle : SLL.off)) : '…',
+          d0 && d0.updated_at && cxWhen(d0.updated_at) ? h('span', { class: 'muted small', 'data-test': 'sl-updated', text: ' · ' + slT('updated', { t: cxWhen(d0.updated_at) }) }) : null));
+      });
+      sl.el.append(sw);
+      if (shown.indexOf(sl.brand) < 0 || !sl.picked) {   // until the manager picks: the brand with the most lab tickets (JSON keys come sorted, not by importance)
+        const vol = function (b) { const d0 = x.brands[b].data; return d0 ? slArmsOf(d0).length && d0.segments.reduce(function (s, g) { return s + g.offer_arms.reduce(function (t, a) { return t + (a.n || 0); }, 0); }, 0) : -1; };
+        sl.brand = shown.slice().sort(function (a, b) { return vol(b) - vol(a); })[0];
+      }
+      if (shown.length > 1) {
+        const bsel = h('select', { 'aria-label': SLL.title, 'data-test': 'sl-brand-sel' },
+          shown.map(function (b) { return h('option', { value: b, text: brandName(b), selected: sl.brand === b ? 'selected' : null }); }));
+        bsel.addEventListener('change', function () { sl.brand = bsel.value; sl.picked = true; paintSl(true); });
+        sl.el.append(h('div', { class: 'row-btns start cr-ctl' }, bsel));
+      }
+      sl.el.append(slBrand(sl.brand, x.brands[sl.brand], x.thin_n || 30));
+      sl.el.append(h('div', { class: 'muted small cr-how', 'data-test': 'sl-how', text: slT('how', { n: x.thin_n || 30 }) }));
+    }
+    async function loadSl(force) {
+      if (!(S.me.is_admin || isViewer()) || sl.busy) return;
+      if (!force && sl.data && !sl.data.busy && Date.now() - sl.at < 120000) return;   // daily numbers: the 30 s board tick asks at most every 2 min
+      sl.busy = true;
+      let r;
+      try { r = await api('/api/dash/save-lab' + (force && S.me.is_admin && !isViewer() ? '?refresh=1' : ''), undefined, 'GET', { quiet: true }); } catch (e) { r = null; } finally { sl.busy = false; }
+      if (r && r.ok) { sl.data = r; sl.err = null; sl.at = Date.now(); } else sl.err = (r && (r.msg || r.error)) || slT('brand_err', { b: '' });
+      if (S.view === 'dash') paintSl();
+      clearTimeout(sl.again);
+      if (r && r.ok && r.busy) sl.again = setTimeout(function () { if (S.view === 'dash' && !document.hidden) loadSl(); }, 3000);   // a brand is still being read
+    }
+
     /** Billing health from Kaching (Owner, 2026-11-09: "Kaching cancellation reasons + failed-charge retry settings visible for analysis, read-only").
      *  Kaching's API gives the OUTCOME of the retry ladder (first-try success, recovered, lost, subscriptions in dunning, failure reasons) but neither the
      *  reason a customer gave when cancelling nor the retry settings themselves; the card says so in plain words. Admin + the read-only viewer. ONE element. */
@@ -8636,6 +8963,7 @@
       // work time / activity per agent, the heat map, the pies; then the sales table, the AI notes and the system requests (their own containers).
       if (S.me.is_admin || isViewer()) m.append(cxStrip());          // cancellations (2026-10-23): admins only, like the sales table (+ the read-only viewer, 2026-11-09)
       if (S.me.is_admin || isViewer()) m.append(crStrip());          // why customers cancel a subscription (2026-11-01): admins only (+ the read-only viewer)
+      if (S.me.is_admin || isViewer()) m.append(slStrip());          // Save Lab (2026-11-28): the save-offer A/B tests, right under "why they cancel"; controls admin only
       if (S.me.is_admin || isViewer()) m.append(bhStrip());          // billing health + the failed-charge reasons from Kaching (2026-11-09): admin + the read-only viewer
       if (st.err) p.append(h('div', { class: 'err-box', text: st.err }));
       const x = st.data;
@@ -8699,9 +9027,10 @@
       loadLive();
       loadCx();
       loadCr();
+      loadSl();
       loadBh();
       if (!timer) timer = setInterval(function () { if (S.view === 'dash' && !document.hidden) load(true); }, 30000);
-      if (!live.timer) live.timer = setInterval(function () { if (S.view === 'dash' && !document.hidden) { loadLive(); loadCx(); loadCr(); Quality.loadBoard(); } }, 30000);
+      if (!live.timer) live.timer = setInterval(function () { if (S.view === 'dash' && !document.hidden) { loadLive(); loadCx(); loadCr(); loadSl(); Quality.loadBoard(); } }, 30000);
     }
     return { show: show, load: load, loadLive: loadLive };
   })();
