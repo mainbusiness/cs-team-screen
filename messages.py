@@ -123,6 +123,8 @@ ENGINE = {
                        "An attached file is no longer on the server (removed after 30 days, or its upload did not finish). Remove it and attach it again."),
     "attach_wa_off": ("צירוף קבצים בוואטסאפ עוד לא פעיל במותג הזה.", "Files on WhatsApp are not switched on for this brand yet."),
     # Owner, 2026-11-13: "don't say 'I sent you a file' and then not add anything; if you can't add the file, tell the customer you can't"
+    "approval_claim": ("ההודעה לא נשלחה: היא אומרת שיש למוצר אישור FDA או אישור משרד הבריאות. אין לנו אישור כזה. מחקו את המשפט ושלחו שוב.", "Not sent: the message claims an FDA / Ministry of Health approval. We have none. Remove that sentence and send again."),
+    "moh_hold": ("ההודעה לא נשלחה: פנייה על האזהרה של משרד הבריאות. לא עונים על הנושא הזה עד שגיא שולח נוסח מאושר. הפנייה נשארת פתוחה.", "Not sent: a ticket about the Ministry of Health warning. No replies on this topic until Guy sends the approved text."),
     "file_claim_no_file": ("ההודעה לא נשלחה: היא אומרת שמצורף קובץ, אבל לא צורף קובץ — הלקוח לא היה מקבל כלום. במייל: צרפו את הקובץ ב-📎 ושלחו. בוואטסאפ אי אפשר לשלוח קבצים: מחקו את המשפט וכתבו ללקוח שאי אפשר לשלוח כאן קובץ (אפשר להציע לשלוח במייל).",
                            "Not sent: the message says a file is attached, but no file is attached — the customer would get nothing. Email: attach the file with 📎 and send. WhatsApp cannot carry files: remove the sentence and tell the customer we cannot send a file here (you can offer email)."),
     "attach_wa_one": ("בוואטסאפ אפשר לצרף קובץ אחד להודעה.", "WhatsApp takes one file per message."),
