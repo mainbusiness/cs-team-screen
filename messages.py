@@ -123,8 +123,11 @@ ENGINE = {
                        "An attached file is no longer on the server (removed after 30 days, or its upload did not finish). Remove it and attach it again."),
     "attach_wa_off": ("צירוף קבצים בוואטסאפ עוד לא פעיל במותג הזה.", "Files on WhatsApp are not switched on for this brand yet."),
     # Owner, 2026-11-13: "don't say 'I sent you a file' and then not add anything; if you can't add the file, tell the customer you can't"
+    # Owner, 2026-12-01 (engine Safety.gs PRIVATE IDENTITY): never the owner's / a team member's / another brand's name to a customer. {w} = the word.
+    "private_identity": ("ההודעה לא נשלחה: היא מזכירה את \"{w}\" — שם של מישהו מהצוות או מההנהלה, שם משתמש פנימי, או מותג אחר. ללקוח מופיעים רק המותג והנציג שלו. כתבו \"הצוות\" / \"המנהל\" בלי שם, מחקו את שם המותג האחר, ושלחו שוב.",
+                         "Not sent: it names \"{w}\": someone on our team or management, an internal username, or another brand. The customer only ever sees this brand and its agent. Write \"the team\" / \"the manager\" with no name, remove the other brand, and send again."),
     "approval_claim": ("ההודעה לא נשלחה: היא אומרת שיש למוצר אישור FDA או אישור משרד הבריאות. אין לנו אישור כזה. מחקו את המשפט ושלחו שוב.", "Not sent: the message claims an FDA / Ministry of Health approval. We have none. Remove that sentence and send again."),
-    "moh_hold": ("ההודעה לא נשלחה: פנייה על האזהרה של משרד הבריאות. לא עונים על הנושא הזה עד שגיא שולח נוסח מאושר. הפנייה נשארת פתוחה.", "Not sent: a ticket about the Ministry of Health warning. No replies on this topic until Guy sends the approved text."),
+    "moh_hold": ("ההודעה לא נשלחה: פנייה על האזהרה של משרד הבריאות. לא עונים על הנושא הזה עד שגיא שולח נוסח מאושר. הפנייה נשארת פתוחה.", "Not sent: a ticket about the Ministry of Health warning. No replies on this topic until the owner sends the approved text."),
     "file_claim_no_file": ("ההודעה לא נשלחה: היא אומרת שמצורף קובץ, אבל לא צורף קובץ — הלקוח לא היה מקבל כלום. במייל: צרפו את הקובץ ב-📎 ושלחו. בוואטסאפ אי אפשר לשלוח קבצים: מחקו את המשפט וכתבו ללקוח שאי אפשר לשלוח כאן קובץ (אפשר להציע לשלוח במייל).",
                            "Not sent: the message says a file is attached, but no file is attached — the customer would get nothing. Email: attach the file with 📎 and send. WhatsApp cannot carry files: remove the sentence and tell the customer we cannot send a file here (you can offer email)."),
     "attach_wa_one": ("בוואטסאפ אפשר לצרף קובץ אחד להודעה.", "WhatsApp takes one file per message."),
@@ -533,6 +536,9 @@ def engine_error_msg(resp, fn, lang="he"):
     if fn == "apiOrderEdit" and resp.get("message"):
         return order_edit_msg(resp.get("message"), lang)
     code = str(resp.get("error") or "")
+    if code == "private_identity":   # the engine's message ends with "המילה: <word>"
+        w = str(resp.get("message") or "").rsplit("המילה: ", 1)[-1] if "המילה: " in str(resp.get("message") or "") else "?"
+        return ENGINE[code][_idx(lang)].format(w=iso(w[:40]))
     if fn == "apiLinkCustomer" and code in LINK:
         orders = resp.get("orders")
         return LINK[code][_idx(lang)].format(orders=iso(", ".join(map(str, orders)) if isinstance(orders, list) else "?"))

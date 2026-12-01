@@ -23,7 +23,8 @@ def _block(path, start, end):
 
 
 def test_the_screen_detector_is_the_engine_detector():
-    eng = _block(os.path.join(HERE, "..", "..", "engine", "Safety.gs"), "var FILE_CLAIM_DOC_", "/** Short reason string when the draft")
+    # the engine block ends where fileClaimIn_ ends (the 2026-12-01 approval / moh / private-identity gates follow it and have no screen copy)
+    eng = _block(os.path.join(HERE, "..", "..", "engine", "Safety.gs"), "var FILE_CLAIM_DOC_", "// Owner, 2026-12-01 (rozela, after the Ministry of Health warning")
     js = _block(os.path.join(HERE, "..", "static", "app.js"), "var FILE_CLAIM_DOC_", "/** The stop in the composer")
     assert eng == js
 
