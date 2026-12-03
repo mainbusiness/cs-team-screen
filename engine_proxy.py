@@ -26,6 +26,7 @@ import requests
 import requests.adapters
 
 import messages
+import owners
 import security
 
 ALL_ROLES = ("agent", "admin", "user-manager", "viewer")
@@ -909,9 +910,36 @@ def resolve_write(engines, transport, secret, user, brand, fn, clean, lang, rid,
     return 502, {"ok": False, "error": "write_unknown", "msg": messages.proxy_msg("write_unknown", lang), "refresh": True}
 
 
+# Who wrote each message of ours (engine/MsgAuthors.gs, the owner 2026-12-03). Every reply that can carry a conversation passes here.
+AUTHOR_FNS = frozenset(("apiTicketFull", "apiTicketExtras", "apiLinkCustomer", "apiMergeTickets"))
+
+
+def _scrub_authors(msgs):
+    """Drops `by` / `byKind` from a message written by an OWNER account (owners.py): an owner is counted in the brand totals and
+    is NEVER a per-person row on any screen. Done here — the one door every ticket read goes through, the cache included — so a
+    copy another user warmed can never carry the name. A message with no `by` is left exactly as it came: we never guess an author."""
+    if not isinstance(msgs, list):
+        return msgs, False
+    out, hit = [], False
+    for m in msgs:
+        if isinstance(m, dict) and ("by" in m or "byKind" in m) and owners.is_hidden(m.get("by")):
+            m = {k: v for k, v in m.items() if k not in ("by", "byKind")}
+            hit = True
+        out.append(m)
+    return (out, True) if hit else (msgs, False)
+
+
 def localize(fn, resp, lang):
-    """Adds `msg` (and `problem_msg`) in the user's language; never removes the engine's own fields."""
+    """Adds `msg` (and `problem_msg`) in the user's language; never removes the engine's own fields (bar an owner's name, below)."""
     out = dict(resp)
+    if fn in AUTHOR_FNS and isinstance(resp.get("extras"), dict) and isinstance(resp["extras"].get("conversation"), list):
+        conv, hit = _scrub_authors(resp["extras"]["conversation"])
+        if hit:
+            out["extras"] = dict(resp["extras"], conversation=conv)
+    elif fn == "apiTicketLite" and isinstance(resp.get("newMessages"), list):
+        conv, hit = _scrub_authors(resp["newMessages"])
+        if hit:
+            out["newMessages"] = conv
     if fn == "apiOrderEditState" and isinstance(resp.get("order"), dict) and isinstance(resp["order"].get("can"), dict):
         out["order"] = dict(resp["order"], canMsg={k: messages.order_edit_msg(v, lang) for k, v in resp["order"]["can"].items() if v})
     if fn == "apiOrderEdit" and resp.get("message"):

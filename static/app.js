@@ -41,6 +41,8 @@
       search_none: 'לא נמצא כלום', archived: 'בארכיון', waiting: 'ממתין {d}', handled_by: '{who} · {when}', updated: 'עודכן {when}',
       no_name: 'ללא שם', msgs: '{n} הודעות', back: 'חזרה', copy: 'העתק', copied: 'הועתק', copy_fail: 'ההעתקה נכשלה — סמנו והעתיקו ידנית',
       why_human: 'למה צריך אדם', summary: 'בקצרה', conversation: 'השיחה', customer: 'לקוח/ה', us: 'אנחנו', automatic: 'הודעה אוטומטית',
+      // who sent each message of ours (Owner, 2026-12-03 — the team call). Agents' eyes only: the customer never sees it.
+      by_auto: 'תשובה אוטומטית', by_template: 'תבנית · {n}', by_hint: 'מי שלח את ההודעה — רק אנחנו רואים את זה, הלקוח לא',
       show_more: 'הצג הכול', show_less: 'הצג פחות', quote: 'ציטוט',
       draft: 'טיוטת תשובה', draft_readonly: 'הפנייה כבר טופלה — הטיוטה לקריאה בלבד.', save_local: 'נשמר במכשיר…', saving: 'שומר…',
       saved: 'נשמר ✓', save_failed: 'לא נשמר בשרת: {m} — הטקסט שמור במכשיר הזה.', restored: 'שוחזרה טיוטה שלא נשמרה מהמכשיר הזה.',
@@ -402,6 +404,7 @@
       search_none: 'Nothing found', archived: 'Archived', waiting: 'waiting {d}', handled_by: '{who} · {when}', updated: 'updated {when}',
       no_name: 'No name', msgs: '{n} messages', back: 'Back', copy: 'Copy', copied: 'Copied', copy_fail: 'Copy failed — select and copy by hand',
       why_human: 'Why a human', summary: 'Summary', conversation: 'Conversation', customer: 'Customer', us: 'Us', automatic: 'Automatic message',
+      by_auto: 'Auto-reply', by_template: 'Template · {n}', by_hint: 'Who sent this message — only we see this, the customer does not',
       show_more: 'Show all', show_less: 'Show less', quote: 'Quote',
       draft: 'Reply draft', draft_readonly: 'Already handled — the draft is read-only.', save_local: 'Saved on this device…', saving: 'Saving…',
       saved: 'Saved ✓', save_failed: 'Not saved on the server: {m} — the text is kept on this device.', restored: 'Restored an unsaved draft from this device.',
@@ -2741,6 +2744,23 @@
     return { box: box, ids: ids, blocks: blocks, sent: sent, fileChips: fileChips, allowed: allowed, prepare: prepare, isHeic: isHeic };
   })();
   const ORIG = new WeakMap();
+  /**
+   * Who sent this message of ours. Owner, 2026-12-03 (the team call): Khenmark and Lyra asked to see the author of EVERY
+   * message, not only the last agent who replied. The engine (MsgAuthors.gs) sends `by` + `byKind` on our messages.
+   *
+   * ⛔ DISPLAY ONLY. The chip is a node in `.meta`, never inside `.mbody`, never in ORIG (the text the translator and the
+   * "show original" toggle read), and nothing here is ever appended to a draft, to the editor or to what the customer gets.
+   * ⛔ A message with no `by` was written outside the system (Dondy / Gmail directly). No chip — we never invent an author.
+   */
+  function byChip(m) {
+    const by = typeof m.by === 'string' ? m.by.trim() : '';
+    if (!by) return null;
+    const kind = m.byKind === 'auto' || m.byKind === 'bot' ? 'auto' : (m.byKind === 'template' ? 'template' : 'agent');
+    const name = S.me && S.me.user && S.me.user.username === by ? (S.me.user.display_name || by) : by;
+    const label = kind === 'auto' ? '🤖 ' + t('by_auto') : kind === 'template' ? '📋 ' + t('by_template', { n: name }) : '✍️ ' + name;
+    return h('span', { class: 'chip by-chip ' + kind, 'data-test': 'msg-by', 'data-kind': kind, 'data-by': by,
+      dir: 'auto', title: t('by_hint'), 'aria-label': t('by_hint') + ': ' + label, text: label });
+  }
   function convCard(conv, outgoing) {
     const card = h('div', { class: 'card' }, h('h3', null, t('conversation'), h('span', { id: 'tr-state', class: 'chip outline', hidden: true })));
     const list = h('div', { class: 'conv' });
@@ -2749,7 +2769,7 @@
       const who = m.who === 'us' ? 'us' : (m.who === 'automatic' ? 'automatic' : 'customer');
       const long = String(m.text || '').length > 600 && i < msgs.length - 1;
       const el = h('div', { class: 'msg ' + who + (long ? ' collapsed' : ''), 'data-i': String(m._i) },
-        h('div', { class: 'meta' }, h('b', { text: t(who) }), h('span', { text: fmtDate(m.at, true) })),
+        h('div', { class: 'meta' }, h('b', { text: t(who) }), h('span', { text: fmtDate(m.at, true) }), who === 'customer' ? null : byChip(m)),
         h('div', { class: 'mbody' }, messageBody(bodyText(m))), photoChips(m.photos), Attach.fileChips(m.files));
       ORIG.set(el, String(m.text || ''));
       if (long) {
@@ -2762,6 +2782,8 @@
     (outgoing || []).forEach(function (o) {          // sent from this page, not in the conversation yet (2026-10-11)
       list.append(h('div', { class: 'msg us pending', 'data-test': 'msg-outgoing' },
         h('div', { class: 'meta' }, h('b', { text: t('us') }), h('span', { text: fmtDate(new Date(o.at).toISOString(), true) }), ' ',
+          // it is OUR send waiting for the engine, so the author is known without asking: the signed-in agent (2026-12-03)
+          byChip({ by: (S.me && S.me.user && S.me.user.username) || '', byKind: 'agent' }),
           h('span', { class: 'chip st-sent', text: o.queued ? t('msg_queued') : t('msg_pending') })),
         h('div', { class: 'mbody', dir: 'auto' }, messageBody(o.text))));
     });
@@ -7991,15 +8013,25 @@
     const L = LANG === 'en' ? EN : HE;
     // Owner, 2026-10-07: did every ticket written to before the desk closed get an answer + labels that say what each number counts
     Object.assign(L, LANG === 'en' ? {
-      sv_title: 'Written to before {h}:00 — answered?', sv_def: 'Tickets with a customer message on {d} before the desk closed ({h}:00), by what followed the customer\'s LAST message of the service hours. A reply after it covers the earlier messages too.',
-      sv_received: 'Received by {h}:00', sv_person: 'A person answered', sv_auto: 'Only a bot / auto-reply', sv_closed: 'Closed / no answer needed', sv_unanswered: 'No answer',
-      sv_all_ok: 'Every ticket got an answer', sv_list: '{b}: {n} with no answer', sv_more: 'and {n} more (the list holds the first {m})', sv_wait: 'Not counted yet (updating): {b}',
+      sv_title: 'Written to before {h}:00 — answered?', sv_def: 'Tickets with a customer message on {d} before the desk closed ({h}:00), by what followed the customer\'s LAST message of the service hours. A reply after it covers the earlier messages too. "Closed with no reply to the last message" and "needed no answer" are two different things and are counted apart.',
+      sv_received: 'Received by {h}:00', sv_person: 'A person answered', sv_auto: 'Only a bot / auto-reply',
+      sv_closed: 'Closed with no reply to the customer\'s LAST message', sv_filed: 'Needed no answer (incl. a closing "thanks")', sv_unanswered: 'Last message still unanswered',
+      sv_closed_list: '{b}: {n} closed with the last message unanswered', sv_closed_ok: 'Every customer\'s last message was answered before the chat was closed',
+      sv_held_by: 'was with {u}', sv_held_none: 'no one held it', sv_closed_at: 'closed at {t}', sv_closed_note: 'The conversation WAS answered \u2014 we replied. What stayed unanswered is the customer\'s last message before the chat was closed. A chat closed after a plain "thanks" is not counted here; it is in the row beside it.',
+      sv_filed_note: 'Needed no answer = the system judged there was nothing to reply to (a thank-you, an emoji, noise). Legitimate, and counted apart on purpose.',
+      sv_mixed: 'An older engine on: {b} — there "closed" still mixes a last message with no reply together with what needed no answer, so it is not marked red.',
+      sv_all_ok: 'Every customer\'s last message was answered', sv_list: '{b}: {n} whose last message is still unanswered', sv_more: 'and {n} more (the list holds the first {m})', sv_wait: 'Not counted yet (updating): {b}',
       sv_mail_off: 'Email not counted (Gmail blocked): {b}', sv_since: 'waiting since {t}', awaiting_today: 'Awaiting (of today\'s)', aging_all: 'Age of all open tickets ({n})',
       last_day_only: 'The brand cards and the sources below show {d} only; agents, KPIs and charts cover the whole range.'
     } : {
-      sv_title: 'פניות שנכנסו עד {h}:00 — קיבלו מענה?', sv_def: 'פניות שלקוח כתב בהן ב-{d} לפני סגירת השירות ({h}:00), לפי מה שקרה אחרי ההודעה האחרונה שלו בשעות השירות. תשובה אחריה מכסה גם את ההודעות שלפניה.',
-      sv_received: 'נכנסו עד {h}:00', sv_person: 'ענה אדם', sv_auto: 'רק בוט / מענה אוטומטי', sv_closed: 'נסגרו / לא דורשות תשובה', sv_unanswered: 'בלי מענה',
-      sv_all_ok: 'כל הפניות קיבלו מענה', sv_list: '{b}: {n} בלי מענה', sv_more: 'ועוד {n} (ברשימה {m} הראשונות)', sv_wait: 'עוד לא נספר (מתעדכן): {b}',
+      sv_title: 'פניות שנכנסו עד {h}:00 — קיבלו מענה?', sv_def: 'פניות שלקוח כתב בהן ב-{d} לפני סגירת השירות ({h}:00), לפי מה שקרה אחרי ההודעה האחרונה שלו בשעות השירות. תשובה אחריה מכסה גם את ההודעות שלפניה. "נסגרו בלי מענה להודעה האחרונה" ו"לא דרשו מענה" הם שני דברים שונים ונספרים בנפרד.',
+      sv_received: 'נכנסו עד {h}:00', sv_person: 'ענה אדם', sv_auto: 'רק בוט / מענה אוטומטי',
+      sv_closed: 'נסגרו בלי מענה להודעה האחרונה של הלקוח', sv_filed: 'לא דרשו מענה (כולל ״תודה״ בסוף)', sv_unanswered: 'ההודעה האחרונה עוד בלי מענה',
+      sv_closed_list: '{b}: {n} נסגרו בלי מענה להודעה האחרונה', sv_closed_ok: 'כל ההודעות האחרונות של הלקוחות קיבלו מענה לפני הסגירה',
+      sv_held_by: 'היה אצל {u}', sv_held_none: 'לא היה אצל אף אחד', sv_closed_at: 'נסגרה ב-{t}', sv_closed_note: 'בשיחה כן ענינו ללקוח. מה שנשאר בלי מענה זו ההודעה האחרונה שלו לפני שהשיחה נסגרה. שיחה שנסגרה אחרי ״תודה״ לא נספרת כאן — היא בשורה שלידה.',
+      sv_filed_note: 'לא דרשו מענה = המערכת זיהתה שאין על מה לענות (תודה, אימוג׳י, רעש). זה בסדר, ולכן זה נספר בנפרד.',
+      sv_mixed: 'מנוע ישן ב: {b} — שם המספר עוד מערבב הודעה אחרונה שלא נענתה עם מה שלא דרש מענה, ולכן זה לא מסומן באדום.',
+      sv_all_ok: 'כל ההודעות האחרונות של הלקוחות קיבלו מענה', sv_list: '{b}: {n} שההודעה האחרונה שלהן עוד בלי מענה', sv_more: 'ועוד {n} (ברשימה {m} הראשונות)', sv_wait: 'עוד לא נספר (מתעדכן): {b}',
       sv_mail_off: 'מייל לא נספר (ג׳ימייל חסום): {b}', sv_since: 'ממתינה מ-{t}', awaiting_today: 'ממתינות למענה (מהיום)', aging_all: 'גיל כל הפתוחות ({n})',
       last_day_only: 'כרטיסי המותגים והמקורות מציגים את {d} בלבד; נציגים, מדדים וגרפים מכסים את כל הטווח.'
     });
@@ -8079,7 +8111,10 @@
       cx_s_subs_team: 'Team', cx_s_subs_bot: 'Automatic', cx_s_orders_cancelled: 'Orders', cx_s_team_total: 'Team total', cx_s_subs_all_kaching: 'All Kaching',
       cx_agents_h: 'Per agent on {d}', cx_agent_n: 'Subscriptions cancelled', cx_by_brand: 'By brand', cx_no_agents: 'No agent cancelled a subscription on this day.',
       cx_agents_note: 'Only a cancel made in the system carries an agent\'s name; a cancel made directly in Kaching is counted in "All subscription cancels in Kaching", without a name.',
-      cx_days_h: 'Last {n} days', cx_day_col: 'Day', cx_pick_day: 'Show {d}', cx_unnamed: 'Without an agent\'s name: {n}'
+      cx_days_h: 'Last {n} days', cx_day_col: 'Day', cx_pick_day: 'Show {d}', cx_unnamed: 'Without an agent\'s name: {n}',
+      cx_prov_h: 'Where the subscription was cancelled \u2014 by provider', cx_prov_sub: 'the same number (agents + bot), split by provider',
+      cx_prov_kaching: 'Kaching', cx_prov_loop: 'Loop', cx_prov_reign: 'Reign', cx_prov_col: 'By provider',
+      cx_prov_why: 'Until 03.12.2026 only Kaching cancels were counted, so Celesta and Rozela \u2014 which run on Loop \u2014 read 0 every day.'
     } : {
       cx_title: 'ביטולים — מנויים והזמנות', cx_sub: 'מנהלים בלבד', cx_age: 'עודכן לפני {m} דק׳',
       cx_kc_at: 'עותק קאצ׳ינג מ-{t} · מתעדכן כל 6 שעות', cx_kc_warming: 'קאצ׳ינג מתכונן — המספרים יופיעו בקרוב',
@@ -8098,7 +8133,10 @@
       cx_s_subs_team: 'הצוות', cx_s_subs_bot: 'אוטומטי', cx_s_orders_cancelled: 'הזמנות', cx_s_team_total: 'סה״כ צוות', cx_s_subs_all_kaching: 'כל קאצ׳ינג',
       cx_agents_h: 'לפי נציג ב-{d}', cx_agent_n: 'מנויים שביטל', cx_by_brand: 'לפי מותג', cx_no_agents: 'אף נציג לא ביטל מנוי ביום הזה.',
       cx_agents_note: 'רק ביטול שנעשה במערכת נושא שם נציג; ביטול ישירות בקאצ׳ינג נספר ב"כל ביטולי המנויים בקאצ׳ינג" בלי שם.',
-      cx_days_h: '{n} הימים האחרונים', cx_day_col: 'יום', cx_pick_day: 'להציג את {d}', cx_unnamed: 'בלי שם נציג: {n}'
+      cx_days_h: '{n} הימים האחרונים', cx_day_col: 'יום', cx_pick_day: 'להציג את {d}', cx_unnamed: 'בלי שם נציג: {n}',
+      cx_prov_h: 'איפה בוטל המנוי \u2014 לפי ספק', cx_prov_sub: 'אותו מספר (נציגים + בוט), מפולח לפי הספק',
+      cx_prov_kaching: 'קאצ\u05f3ינג', cx_prov_loop: 'לופ', cx_prov_reign: 'ריין', cx_prov_col: 'לפי ספק',
+      cx_prov_why: 'עד 03.12.2026 נספרו רק ביטולים בקאצ\u05f3ינג, ולכן סלסטה ורוזלה \u2014 שרצות על לופ \u2014 הראו 0 בכל יום.'
     });
     const CX_FIELDS = ['subs_team', 'subs_bot', 'orders_cancelled', 'team_total', 'subs_all_kaching'];
     const cx = { el: null, data: null, sig: '', pick: '', brand: 'all', busy: false, err: null, again: null };
@@ -8195,14 +8233,32 @@
           src ? h('div', { class: 'muted small cx-src', 'data-test': 'cx-src', dir: 'auto', text: src }) : null));     // the engine writes these in Hebrew
       });
       cx.el.append(cards);
+      // Owner, 2026-12-03 (the team call, the number Lihi reads): the day's team+bot cancels split by the provider they happened in.
+      // The bug this fixes: only Kaching was counted, so celesta and rozela (Loop) read 0 cancels EVERY day while agents cancelled all
+      // week. An engine without the field shows nothing here - never three zeros, which would repeat the very lie we are fixing.
+      const PROV = x.providers || ['kaching', 'loop', 'reign'];
+      if (T.prov) {
+        cx.el.append(h('div', { class: 'cx-prov-head' }, h('h4', { 'data-test': 'cx-prov-title', text: L.cx_prov_h }),
+          h('span', { class: 'muted small', text: L.cx_prov_sub })));
+        const pr = h('div', { class: 'cx-prov', 'data-test': 'cx-prov' });
+        PROV.forEach(function (k) {
+          pr.append(h('div', { class: 'cx-card prov', 'data-test': 'cx-prov-' + k },
+            h('div', { class: 'v', text: cxN(T.prov[k]) }), h('div', { class: 'l', text: L['cx_prov_' + k] || k })));
+        });
+        cx.el.append(pr);
+        if ((T.prov_missing || []).length) cx.el.append(h('div', { class: 'small cx-miss', 'data-test': 'cx-prov-miss', text: d('cx_without', { b: T.prov_missing.map(brandName).join(', ') }) }));
+        cx.el.append(h('div', { class: 'muted small cx-src', 'data-test': 'cx-prov-src', dir: 'auto', text: x.sources.subs_by_provider || L.cx_prov_why }));
+      }
       if (withRows.length > 1) {
         const tb = h('table', { class: 'dash-table', 'data-test': 'cx-brand-table' }, h('thead', null, h('tr', null,
-          [L.brand_col].concat(CX_FIELDS.map(function (k) { return L['cx_s_' + k]; })).map(function (c) { return h('th', { text: c }); }))));
+          [L.brand_col].concat(CX_FIELDS.map(function (k) { return L['cx_s_' + k]; })).concat(T.prov ? [L.cx_prov_col] : []).map(function (c) { return h('th', { text: c }); }))));
         const body = h('tbody');
         withRows.forEach(function (b) {
           const r = x.brands[b].rows[day] || {};
           body.append(h('tr', { 'data-brand': b }, h('td', null, h('bdi', { text: brandName(b) })),
-            CX_FIELDS.map(function (k) { return h('td', { 'data-k': k }, k === 'team_total' ? h('b', { text: cxN(r[k]) }) : cxN(r[k])); })));
+            CX_FIELDS.map(function (k) { return h('td', { 'data-k': k }, k === 'team_total' ? h('b', { text: cxN(r[k]) }) : cxN(r[k])); }),
+            T.prov ? h('td', { 'data-k': 'prov', class: 'muted small', 'data-test': 'cx-brand-prov',
+              text: r.prov ? PROV.map(function (k) { return (L['cx_prov_' + k] || k) + ' ' + cxN(r.prov[k]); }).join(' · ') : '—' }) : null));
         });
         tb.append(body);
         cx.el.append(h('div', { class: 'table-wrap' }, tb));
@@ -8867,38 +8923,71 @@
       if (sv.missing.length) box.append(h('div', { class: 'chip outline', 'data-test': 'service-wait', text: d('sv_wait', { b: sv.missing.map(brandName).join(', ') }) }));
       if (sv.email_unknown.length) box.append(h('div', { class: 'chip warn-chip', 'data-test': 'service-mail-off', text: d('sv_mail_off', { b: sv.email_unknown.map(brandName).join(', ') }) }));
       if (!sv.brands.length) return box;
-      const KEYS = ['received', 'person', 'auto', 'closed', 'unanswered'];
-      const TKEYS = ['received', 'unanswered', 'person', 'auto', 'closed'];      // the table: what needs action sits next to the brand (a phone shows 2-3 columns)
+      // Owner, 2026-12-03: "לסגור פניות בלי תשובה זה מאוד חמור". `closed` (a real question shut with nothing) and `filed` (the system
+      // said it needs no answer) are two different facts and get two separate rows - closed loud, filed grey. An engine that does
+      // not separate them yet sends no `filed` at all: the column is dropped and `closed` is NOT painted red, because there it still
+      // holds both and red would be a lie. `split_missing` names those brands out loud.
+      const hasFiled = T.filed !== null && T.filed !== undefined;
+      const mixed = sv.split_missing || [];
+      const serious = hasFiled && !mixed.length;
+      const KEYS = ['received', 'person', 'auto', 'closed'].concat(hasFiled ? ['filed'] : []).concat(['unanswered']);
+      const TKEYS = ['received', 'unanswered', 'closed', 'person', 'auto'].concat(hasFiled ? ['filed'] : []);   // the table: what needs action sits next to the brand (a phone shows 2-3 columns)
+      if (mixed.length) box.append(h('div', { class: 'chip warn-chip', 'data-test': 'service-mixed', text: d('sv_mixed', { b: mixed.map(brandName).join(', ') }) }));
       const row = h('div', { class: 'sv-cards' });
       KEYS.forEach(function (k) {
-        const bad = k === 'unanswered' && T[k] > 0, ok = k === 'unanswered' && !T[k];
-        row.append(h('div', { class: 'sv-card' + (k === 'received' ? ' total' : '') + (bad ? ' bad' : '') + (ok ? ' good' : ''), 'data-test': 'service-' + k },
+        const loud = k === 'unanswered' || (k === 'closed' && serious);
+        row.append(h('div', { class: 'sv-card' + (k === 'received' ? ' total' : '') + (loud && T[k] > 0 ? ' bad' : '') + (loud && !T[k] ? ' good' : '') + (k === 'filed' ? ' filed' : ''), 'data-test': 'service-' + k },
           h('div', { class: 'v', text: String(T[k] || 0) }), h('div', { class: 'l', text: d('sv_' + k, { h: hh }) }),
           k !== 'received' && T.received ? h('div', { class: 'muted small', text: Math.round(100 * (T[k] || 0) / T.received) + '%' }) : null));
       });
       box.append(row);
+      // \u26d4 the label alone was read as "the customer never got an answer" (the CS team, 2026-12-04) - the sentence that
+      // says otherwise sits right under the number, not in a tooltip nobody opens
+      if (hasFiled) box.append(h('div', { class: 'muted small', 'data-test': 'service-closed-note', text: L.sv_closed_note }),
+        h('div', { class: 'muted small', 'data-test': 'service-filed-note', text: L.sv_filed_note }));
       if (!T.unanswered && !sv.missing.length) box.append(h('div', { class: 'verified', 'data-test': 'service-all-ok', text: '✓ ' + L.sv_all_ok }));
+      if (serious && !T.closed) box.append(h('div', { class: 'verified', 'data-test': 'service-closed-ok', text: '✓ ' + L.sv_closed_ok }));
       const tb = h('table', { class: 'dash-table', 'data-test': 'service-table' }, h('thead', null, h('tr', null, [L.brand_col].concat(TKEYS.map(function (k) { return d('sv_' + k, { h: hh }); })).map(function (c) { return h('th', { text: c }); }))));
       const body = h('tbody');
       sv.brands.forEach(function (b) {
         const o = x.brands[b].service;
         body.append(h('tr', { 'data-brand': b }, h('td', null, h('bdi', { text: brandName(b) })), TKEYS.map(function (k) {
-          return h('td', { class: k === 'unanswered' && o[k].total ? 'sv-bad' : null }, h('b', { text: String(o[k].total) }),
+          if (!o[k]) return h('td', { class: 'muted', text: '—' });                 // this engine does not send that bucket
+          const red = o[k].total && (k === 'unanswered' || (k === 'closed' && o.split));
+          return h('td', { class: red ? 'sv-bad' : null }, h('b', { text: String(o[k].total) }),
             o.email_known ? h('span', { class: 'muted small', text: ' (' + L.whatsapp + ' ' + o[k].whatsapp + ' · ' + L.email + ' ' + o[k].email + ')' }) : h('span', { class: 'muted small', text: ' (' + L.wa_only + ')' }));
         })));
       });
       tb.append(body);
       box.append(h('div', { class: 'table-wrap' }, tb));
       const tm = function (iso) { const dt = new Date(iso); return isNaN(dt) ? '' : dt.toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' }); };
+      /** One ticket of a service-hours list as a link into the ticket, with who held it when that is known (closed-no-reply only). */
+      function svLink(b, tk) {
+        const shut = tk.by !== undefined;                       // only the closed-no-reply list carries `by`
+        const bits = [tk.ch === 'whatsapp' ? L.whatsapp : L.email, d(shut ? 'sv_closed_at' : 'sv_since', { t: tm(tk.at) })];
+        if (tk.category) bits.push(catName(tk.category));
+        if (shut) bits.push(tk.by ? d('sv_held_by', { u: tk.by }) : L.sv_held_none);
+        return h('li', null, h('a', { href: '#/b/' + encodeURIComponent(b) + '/t/' + encodeURIComponent(tk.id), dir: 'auto',
+          'data-test': 'service-ticket', text: bits.join(' · ') + ' · …' + String(tk.id).slice(-5) }));
+      }
+      // The list behind "closed with no reply" - the serious number gets names, exactly like "no answer" does (Owner, 2026-12-03).
+      if (serious) sv.brands.forEach(function (b) {
+        const o = x.brands[b].service;
+        if (!o.closed || !o.closed.total || !(o.closed_tickets || []).length) return;
+        const det = h('details', { class: 'sv-list bad', 'data-test': 'service-closed-list', 'data-brand': b },
+          h('summary', { text: d('sv_closed_list', { b: brandName(b), n: o.closed.total }) }));
+        const ul = h('ul', { class: 'mini' });
+        o.closed_tickets.forEach(function (tk) { ul.append(svLink(b, tk)); });
+        det.append(ul);
+        if (o.closed.total > o.closed_tickets.length) det.append(h('div', { class: 'muted small', text: d('sv_more', { n: o.closed.total - o.closed_tickets.length, m: o.closed_tickets.length }) }));
+        box.append(det);
+      });
       sv.brands.forEach(function (b) {
         const o = x.brands[b].service;
         if (!o.unanswered.total) return;
         const det = h('details', { class: 'sv-list', 'data-test': 'service-list', 'data-brand': b }, h('summary', { text: d('sv_list', { b: brandName(b), n: o.unanswered.total }) }));
         const ul = h('ul', { class: 'mini' });
-        o.tickets.forEach(function (tk) {
-          ul.append(h('li', null, h('a', { href: '#/b/' + encodeURIComponent(b) + '/t/' + encodeURIComponent(tk.id), 'data-test': 'service-ticket' },
-            (tk.ch === 'whatsapp' ? L.whatsapp : L.email) + ' · ' + d('sv_since', { t: tm(tk.at) }) + (tk.category ? ' · ' + catName(tk.category) : '') + ' · …' + String(tk.id).slice(-5))));
-        });
+        o.tickets.forEach(function (tk) { ul.append(svLink(b, tk)); });
         det.append(ul);
         if (o.unanswered.total > o.tickets.length) det.append(h('div', { class: 'muted small', text: d('sv_more', { n: o.unanswered.total - o.tickets.length, m: o.tickets.length }) }));
         box.append(det);

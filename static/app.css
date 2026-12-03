@@ -133,6 +133,10 @@ body.view-settings .list-pane, body.view-settings .ticket-pane, body.view-settin
 .msg.automatic { align-self: center; background: transparent; color: var(--muted); font-size: 13px; border-style: dashed; }
 .msg .meta { font-size: 12px; color: var(--muted); margin-bottom: 3px; display: flex; gap: 8px; }
 .msg .meta b { color: var(--ink); }
+/* who sent this message of ours (Owner, 2026-12-03). Quiet on purpose: it is context for the agent, not the message. */
+.msg .meta .by-chip { font-size: 11px; line-height: 18px; padding: 0 7px; border-radius: 9px; background: #fff; border: 1px solid var(--line); color: var(--muted); max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg .meta .by-chip.agent { color: var(--ink); border-color: #cddcfb; }
+.msg .meta .by-chip.auto, .msg .meta .by-chip.template { font-style: italic; }
 .msg .txt { white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; }
 .msg blockquote { margin: 6px 0 2px; padding: 4px 10px; border-inline-start: 3px solid #b8c3d1; color: var(--muted); background: rgba(0,0,0,.025);
   border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; unicode-bidi: plaintext; text-align: start; }
@@ -484,8 +488,7 @@ body.view-dash .list-pane, body.view-dash .ticket-pane, body.view-dash .tabs { d
 @media (min-width: 1200px) { .brand-grid { grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); } }
 /* service hours (2026-10-07): did every ticket written to before the desk closed get an answer */
 .dash-card.service { margin: 10px 0 14px; }
-.sv-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 10px 0; }
-@media (min-width: 760px) { .sv-cards { grid-template-columns: repeat(5, 1fr); } }
+.sv-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px; margin: 10px 0; }
 .sv-card { background: var(--bg); border-radius: 10px; padding: 10px; }
 .sv-card .v { font-size: 26px; font-weight: 800; line-height: 1.1; }
 .sv-card .l { font-size: 13px; font-weight: 600; }
@@ -493,6 +496,9 @@ body.view-dash .list-pane, body.view-dash .ticket-pane, body.view-dash .tabs { d
 .sv-card.bad { background: var(--danger-bg); color: var(--danger); }
 .sv-card.bad .muted { color: var(--danger); }
 .sv-card.good { background: var(--ready-bg); color: var(--ready); }
+/* "needed no answer" is legitimate: it must never read as an alarm next to "closed with NO reply" (Owner, 2026-12-03) */
+.sv-card.filed { background: var(--card); border: 1px dashed var(--line); }
+.sv-list.bad > summary { color: var(--danger); font-weight: 700; }
 .sv-bad b { color: var(--danger); }
 .sv-list { margin-top: 8px; }
 .sv-list summary { cursor: pointer; font-weight: 600; color: var(--danger); padding: 6px 0; }
@@ -847,6 +853,9 @@ html[dir=rtl] .rd-hint:placeholder-shown { direction: rtl; }       /* an empty d
 .cx-card.total { background: var(--brand); color: #fff; }
 .cx-card.total .muted { color: rgba(255,255,255,.85); }
 .cx-miss { color: var(--warn-ink); }
+.cx-prov-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.cx-prov { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 6px 0; }
+.cx-card.prov { background: var(--bg); border: 1px solid var(--line); }
 .cx-card.total .cx-miss { color: #fff; }
 .cx-src { margin-top: 2px; overflow-wrap: anywhere; }
 .cx-days-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

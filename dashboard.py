@@ -70,7 +70,13 @@ DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # Owner, 2026-10-07: QA and automation accounts are not the team. Their clicks stay in the log, but they are not rows in the
 # agents table and do not move work time, AHT, occupancy, the heat map or the pies.
 TEST_USER_RE = re.compile(r"^(qa-.*|claude-admin|guy-admin-cli|warmup)$", re.I)
-SERVICE_KEYS = ("received", "person", "auto", "closed", "unanswered")
+# Owner, 2026-12-03 (the team call): "לסגור פניות בלי תשובה זה מאוד חמור". Until today ONE bucket (`closed`) mixed a real customer
+# question that was shut with no reply with noise the system filed as needing no answer ("תודה"). The engine now splits them:
+# closed = the serious one, filed = legitimate. An engine that predates the split sends no `filed` — the key is then absent
+# everywhere (never a zero, which would read as "nothing was filed" and make `closed` look worse than it is).
+SERVICE_REQ = ("received", "person", "auto", "closed", "unanswered")
+SERVICE_OPT = ("filed",)
+SERVICE_KEYS = SERVICE_REQ + SERVICE_OPT
 LIVE_REFRESH_S = 30         # the managers' live open-tickets strip re-reads /api/dash/open this often
 LIVE_SYNC_S = 30            # a brand copy older than this gets one shared feed read (agents' polls keep it ~4 s fresh)
 # Cancellations (Owner, 2026-10-23: "כמה מנויים הצוות מבטל כל יום וכמה ביטולים בכללי הוא עושה ללקוחות"; November goal: the monthly Kaching cancel
@@ -83,6 +89,10 @@ CANCEL_ERR_TTL_S = 60       # a failed read is tried again after a minute (the n
 CANCEL_TARGET_FACTOR = 0.5  # the goal: this month's rate below HALF of last month's
 CANCEL_HEALTHY_PCT, CANCEL_EXCELLENT_PCT = 12.0, 8.0     # the owner's thresholds (context on the card, not the colour)
 CANCEL_FIELDS = ("subs_team", "subs_bot", "orders_cancelled", "team_total", "subs_all_kaching")
+# Owner, 2026-12-03 (the team call, Lihi's number): apiCancelStats counted Kaching cancels only, so celesta and rozela — which run on
+# Loop — showed 0 subscription cancels EVERY day while the agents were cancelling all week. The engine now splits the team+bot number
+# by the provider the subscription was actually cancelled in. An engine without the field shows nothing here, never three zeros.
+CANCEL_PROVIDERS = ("kaching", "loop", "reign")
 CANCEL_NOT_DEPLOYED = ("unauthorized", "forbidden_fn", "unknown_fn", "bad_fn")   # an engine without the fn answers like any unknown fn
 
 
@@ -90,17 +100,36 @@ def is_test_user(name):
     return isinstance(name, str) and bool(TEST_USER_RE.match(name))
 
 
+def _sv_list(raw, with_by=False):
+    """One of the engine's serviceHours lists -> only what a link needs. A malformed id never becomes a link, and `by` (who held
+    the ticket) drops an OWNER account: owners.py — an owner is counted in the brand total and is never a per-person row."""
+    out = []
+    for t in raw or []:
+        if not isinstance(t, dict) or not isinstance(t.get("id"), str) or not ID_RE.match(t["id"]):
+            continue
+        row = {"id": t["id"], "ch": "whatsapp" if t.get("ch") == "whatsapp" else "email", "at": t.get("at")}
+        if with_by:
+            by = t.get("by") if isinstance(t.get("by"), str) else ""
+            row["by"] = "" if owners.is_hidden(by) else by.strip()[:60]
+        out.append(row)
+    return out
+
+
 def service_hours(ds):
-    """The engine's serviceHours (tickets written to before the desk closed, by what followed) or None on an older engine / cache."""
+    """The engine's serviceHours (tickets written to before the desk closed, by what followed) or None on an older engine / cache.
+    `split` says whether this engine separates closed (a question shut with no reply) from filed (needs no answer); without it the
+    screen must NOT paint `closed` as the serious number, because it still holds both."""
     sh = ds.get("serviceHours")
-    if not isinstance(sh, dict) or not all(isinstance(sh.get(k), dict) for k in SERVICE_KEYS):
+    if not isinstance(sh, dict) or not all(isinstance(sh.get(k), dict) for k in SERVICE_REQ):
         return None
     num = lambda v: int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0     # noqa: E731
-    out = {"close_hour": sh.get("closeHour"), "email_known": sh["received"].get("email") is not None}
+    out = {"close_hour": sh.get("closeHour"), "email_known": sh["received"].get("email") is not None,
+           "split": all(isinstance(sh.get(k), dict) for k in SERVICE_OPT)}
     for k in SERVICE_KEYS:
-        out[k] = {c: num(sh[k].get(c)) for c in ("total", "email", "whatsapp")}
-    out["tickets"] = [{"id": t["id"], "ch": "whatsapp" if t.get("ch") == "whatsapp" else "email", "at": t.get("at")}
-                      for t in (sh.get("unansweredTickets") or []) if isinstance(t, dict) and isinstance(t.get("id"), str) and ID_RE.match(t["id"])]
+        out[k] = {c: num(sh[k].get(c)) for c in ("total", "email", "whatsapp")} if isinstance(sh.get(k), dict) else None
+    out["tickets"] = _sv_list(sh.get("unansweredTickets"))
+    # the list behind the serious number (Owner, 2026-12-03): which questions were closed with no reply, and who had the ticket
+    out["closed_tickets"] = _sv_list(sh.get("closedNoReplyTickets"), with_by=True)
     return out
 
 
@@ -137,6 +166,31 @@ def _kcache(c):
     return {"state": st, "refreshing": c.get("refreshing") is True, "at": at, "contracts": _nat(c.get("contracts"))}
 
 
+def _prov(v, by_user=None):
+    """One day's subs_by_provider -> {kaching, loop, reign}, each an int >= 0 or None, filtered exactly like every other count
+    (_nat). None for the whole day when the engine sent no such field (an engine before 2026-12-03) or sent junk.
+
+    `by_user` is the engine's subs_prov_by {username: {kaching, loop, reign}}, which sums exactly to subs_by_provider. It
+    exists so the strip can drop the SAME accounts `subs_team` drops, by the SAME rule — otherwise the split stops adding up
+    to the number printed above it, which is the whole point of showing it.
+    ⛔ Test / automation accounts (is_test_user) are subtracted, exactly as `subs_team` subtracts them.
+    ⛔ An OWNER account is NOT: `subs_team` keeps it too. owners.py hides an owner from per-PERSON rows only (cancel_view
+       already does that), and it is counted in the brand total. Dropping it here alone would break the reconciliation."""
+    if not isinstance(v, dict):
+        return None
+    out = {p: _nat(v.get(p)) for p in CANCEL_PROVIDERS}
+    if not any(x is not None for x in out.values()):
+        return None
+    for u, row in (by_user or {}).items() if isinstance(by_user, dict) else ():
+        if not isinstance(u, str) or not isinstance(row, dict) or not is_test_user(u):
+            continue
+        for p in CANCEL_PROVIDERS:
+            n = _nat(row.get(p))
+            if n and out.get(p) is not None:
+                out[p] = max(0, out[p] - n)
+    return out
+
+
 def cancel_norm(raw):
     """One brand's apiCancelStats reply -> {state, days: {date: row}, month, prev_month, sources}. Every field that is not a count is None.
     team_total = what the TEAM cancelled: subscriptions by a person + cancelled orders; unknown when either part is unknown."""
@@ -156,6 +210,7 @@ def cancel_norm(raw):
             row["subs_team"] = max(0, row["subs_team"] - tests)
         row["team_total"] = None if row["subs_team"] is None or row["orders_cancelled"] is None else row["subs_team"] + row["orders_cancelled"]
         row["by"], row["test_excluded"] = by, tests
+        row["prov"] = _prov(x.get("subs_by_provider"), x.get("subs_prov_by"))
         days[x["date"]] = row
     src = raw.get("sources") if isinstance(raw.get("sources"), dict) else {}
     return {"state": raw.get("kaching"), "days": days, "month": _month(raw.get("month")), "prev_month": _month(raw.get("prev_month")),
@@ -202,7 +257,8 @@ def cancel_view(per_brand, users, dates, day, today=None):
             unavailable.append(b)
         rows = (data or {}).get("days") or {}
         o = {"state": state, "busy": bool(e.get("busy")), "at": e.get("at"), "error": e.get("error"),
-             "rows": {dd: {k: (rows.get(dd) or {}).get(k) for k in CANCEL_FIELDS} for dd in dates} if data else {},
+             "rows": {dd: dict({k: (rows.get(dd) or {}).get(k) for k in CANCEL_FIELDS},
+                               prov=(rows.get(dd) or {}).get("prov")) for dd in dates} if data else {},
              "month": (data or {}).get("month"), "prev_month": (data or {}).get("prev_month"), "sources": (data or {}).get("sources") or {},
              "kaching_cache": (data or {}).get("kaching_cache")}
         if state == "no_kaching":            # no Kaching connection: nothing about subscriptions in Kaching is known
@@ -218,6 +274,12 @@ def cancel_view(per_brand, users, dates, day, today=None):
             known = [v for _, v in vals if v is not None]
             t[k] = sum(known) if known else None
             t[k + "_missing"] = sorted(b for b, v in vals if v is None) if known else []
+        # per provider: added only over the brands that know it, and a provider that ANY of them does not know stays unknown
+        pv = [(b, brands[b]["rows"][dd].get("prov")) for b in with_data]
+        have = [p for _, p in pv if isinstance(p, dict)]
+        t["prov"] = ({p: (None if any(x.get(p) is None for x in have) else sum(x[p] for x in have)) for p in CANCEL_PROVIDERS}
+                     if have else None)
+        t["prov_missing"] = sorted(b for b, p in pv if not isinstance(p, dict)) if have else []
         total[dd] = t
     agents = {}
     for b in with_data:
@@ -240,6 +302,7 @@ def cancel_view(per_brand, users, dates, day, today=None):
             "agents": sorted(agents.values(), key=lambda a: (-a["n"], a["name"])),
             "unnamed": max(0, team - named) if team is not None else None, "sources": {k: " · ".join(v) for k, v in sources.items()},
             "target_factor": CANCEL_TARGET_FACTOR, "healthy_pct": CANCEL_HEALTHY_PCT, "excellent_pct": CANCEL_EXCELLENT_PCT,
+            "providers": list(CANCEL_PROVIDERS),
             "busy": any(o["busy"] for o in brands.values()), "refresh_s": CANCEL_TTL_S}
 
 
@@ -936,7 +999,8 @@ def build(log, rows_by_brand, users, brands, end_day, ndays, now, ds_by_brand=No
         if ds.get("data"):
             brands_out[b] = dict(ds_overview(brands_out[b], ds["data"]), ds_at=ds.get("at"), ds_final=ds.get("final"))
         brands_out[b].setdefault("awaiting_all", brands_out[b].get("awaiting"))     # every open ticket waiting for a person (the list)
-        for t in (brands_out[b].get("service") or {}).get("tickets") or []:          # where the ticket stands now (no customer content)
+        sv_ = brands_out[b].get("service") or {}
+        for t in (sv_.get("tickets") or []) + (sv_.get("closed_tickets") or []):     # where the ticket stands now (no customer content)
             r = row_of.get((b, t["id"])) or {}
             t["status"], t["category"] = r.get("status") or "", r.get("category") or ""
         brands_out[b]["ds_busy"] = bool(ds.get("busy"))
@@ -993,10 +1057,18 @@ def build(log, rows_by_brand, users, brands, end_day, ndays, now, ds_by_brand=No
         "sla_wa_n": sla["whatsapp"][1], "sla_email_n": sla["email"][1], "csat": None,
     }
     with_sv = {b: o["service"] for b, o in brands_out.items() if o.get("service")}
+    # a key only a NEWER engine sends (filed) is left out of the totals altogether while no brand has it: an absent key is the
+    # screen's signal to say "this engine does not separate them yet", a zero would be a claim nothing was filed
+    sv_total = {}
+    for k in SERVICE_KEYS:
+        vals = [v[k]["total"] for v in with_sv.values() if isinstance(v.get(k), dict)]
+        if vals or k in SERVICE_REQ:
+            sv_total[k] = sum(vals)
     service = {"close_hour": next((v.get("close_hour") for v in with_sv.values() if v.get("close_hour")), 17), "day": end_day,
                "brands": sorted(with_sv), "missing": sorted(b for b in brands_out if b not in with_sv),
                "email_unknown": sorted(b for b, v in with_sv.items() if not v.get("email_known")),
-               "total": {k: sum(v[k]["total"] for v in with_sv.values()) for k in SERVICE_KEYS}}
+               "split_missing": sorted(b for b, v in with_sv.items() if not v.get("split")),
+               "total": sv_total}
     return {
         "ok": True, "generated_at": now, "end_day": end_day, "days": days, "brands": brands_out, "agents": agents, "service": service,
         "heat": heat, "hour_total": [round(x) for x in hour_total], "kpis": kpis, "bench": BENCH,

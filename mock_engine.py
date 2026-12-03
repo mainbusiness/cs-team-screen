@@ -122,9 +122,15 @@ def verify_token(token, secret, brand, now_s=None):
 # ---------- fixtures ----------
 
 def _conv(now, *msgs):
+    """(who, hours_ago, text) or (who, hours_ago, text, (by, kind)) — the 4th member is engine/MsgAuthors.gs attribution
+    (`by` + `byKind`, kind = agent | auto | template). Left out = a message written OUTSIDE the system (Dondy / Gmail
+    directly): the engine has no record of who wrote it, so the screen must show no chip at all."""
     out = []
-    for i, (who, hours_ago, text) in enumerate(msgs):
-        out.append({"id": "m%d" % i, "who": who, "at": _iso(now - timedelta(hours=hours_ago)), "text": text})
+    for i, m in enumerate(msgs):
+        row = {"id": "m%d" % i, "who": m[0], "at": _iso(now - timedelta(hours=m[1])), "text": m[2]}
+        if len(m) > 3 and m[3]:
+            row["by"], row["byKind"] = m[3][0], m[3][1]
+        out.append(row)
     return out
 
 
@@ -198,7 +204,7 @@ def build_brand(brand, now):
              "recommendation": "לוודא שקישור המעקב נכון ושהטון חם. אם תקין — לסמן נבדק.",
              "draft_text": "היי טל, ההזמנה יצאה לפני 3 ימים ונמצאת בדרך: https://t.17track.net/en#nums=JY4516000777\nבדרך כלל זה מגיע תוך שבוע-שבועיים." + sig},
             _conv(now, ("customer", 3, "היי, מתי ההזמנה שלי אמורה להגיע?"),
-                  ("us", 2.5, "היי טל, ההזמנה יצאה לפני 3 ימים ונמצאת בדרך: https://t.17track.net/en#nums=JY4516000777\nבדרך כלל זה מגיע תוך שבוע-שבועיים." + sig)),
+                  ("us", 2.5, "היי טל, ההזמנה יצאה לפני 3 ימים ונמצאת בדרך: https://t.17track.net/en#nums=JY4516000777\nבדרך כלל זה מגיע תוך שבוע-שבועיים." + sig, ("auto-reply", "auto"))),
             [o9])
         add({"id": "t18f2c02", "status": "ready", "category": "product", "name": "אילנה ג.", "email": "ilana.g@example.com", "channel": "email",
              "subject": "אפשר עם קפה?", "summary": "שואלת אם אפשר לקחת את הכמוסות עם קפה.", "waiting_since": h(1.2), "created_at": h(1.2),
@@ -238,7 +244,7 @@ def build_brand(brand, now):
              "draft_text": "היי יוסי, ביטלתי את המנוי כך שלא יהיו חיובים נוספים. ההזמנה האחרונה כבר בדרך אליך." + sig},
             _conv(now,
                   ("customer", 30, "למה חייבתם אותי שוב?? לא ביקשתי שום מנוי."),
-                  ("us", 29, "היי יוסי, מבינים את התסכול. המנוי נבחר בעמוד התשלום, אבל אפשר לבטל אותו מתי שרוצים. רוצה שנבטל?\n\nיהודה\nצוות Rozela"),
+                  ("us", 29, "היי יוסי, מבינים את התסכול. המנוי נבחר בעמוד התשלום, אבל אפשר לבטל אותו מתי שרוצים. רוצה שנבטל?\n\nיהודה\nצוות Rozela", ("lyra", "agent")),
                   ("customer", 26, "כן ברור שאני רוצה לבטל!!\nאם זה לא מבוטל היום אני פונה לחברת האשראי.\n\nOn Mon, Oct 3, 2026 at 10:12 Rozela <support@tryrozela.com> wrote:\n> היי יוסי, מבינים את התסכול. המנוי נבחר בעמוד התשלום,\n> אבל אפשר לבטל אותו מתי שרוצים. רוצה שנבטל?")),
             [_order(now, "#4530", 2, [(product, 1)], ful="UNFULFILLED"), _order(now, "#4310", 32, [(product, 1)], shipped_days_ago=30, track_no="JY4310009911")],
             [_sub(sub_cid, "ACTIVE", "1 month", [(product, 1)], 32, now, next_days=28),
@@ -318,7 +324,8 @@ def build_brand(brand, now):
         add({"id": "t18f2a12", "status": "merged", "category": "shipping", "name": "מיכל לוי", "email": "michal.levi@example.com",
              "channel": "email", "subject": "עוד שאלה", "summary": "אוחד לפנייה של מיכל לוי.", "created_at": h(30),
              "handled_by": "engine", "handled_at": h(29), "language": "he"}, _conv(now, ("customer", 30, "ושוב שאלה")))
-        bot_conv = _conv(now, ("customer", 0.9, "היי, הגיע לי בקבוק שבור, מצרפת תמונות"), ("us", 0.85, "היי! מצטערים לשמוע, אפשר לשלוח תמונה של הבקבוק?"),
+        bot_conv = _conv(now, ("customer", 0.9, "היי, הגיע לי בקבוק שבור, מצרפת תמונות"),
+                         ("us", 0.85, "היי! מצטערים לשמוע, אפשר לשלוח תמונה של הבקבוק?", ("broken-bottle", "template")),
                          ("customer", 0.8, "הנה"))
         bot_conv[0]["photos"] = [{"ref": "m1-0", "file": None, "unavailable": True}]
         bot_conv[2]["photos"] = [{"ref": "m3-0", "file": {"id": "f1", "url": "https://drive.google.com/file/d/f1/view", "w": 800, "h": 600}},
@@ -773,7 +780,7 @@ class MockEngines:
                 return {"ok": False, "error": "wa_window_closed"}
             t.update({"wa_out": text, "wa_send": "pending", "status": "wa_queued", "handled_by": c["user"], "handled_at": at})
             if snap:                                       # the mock's bridge is instant: shown as ours at once
-                snap["conversation"].append(dict({"id": "m-sent-%d" % len(snap["conversation"]), "who": "us", "at": at, "text": text}, **({"files": files} if files else {})))
+                snap["conversation"].append(dict({"id": "m-sent-%d" % len(snap["conversation"]), "who": "us", "at": at, "text": text, "by": c["user"], "byKind": "agent"}, **({"files": files} if files else {})))
             if files:
                 self.sent_files.append((brand, t["id"], files))
             return {"ok": True, "queued": True, "handled_at": at}
@@ -781,7 +788,7 @@ class MockEngines:
             return {"ok": False, "error": "already_sent"}
         t.update({"status": "sent", "draft_text": text, "handled_by": c["user"], "handled_at": at, "draft_id": ""})
         if snap:
-            snap["conversation"].append(dict({"id": "m-sent-%d" % len(snap["conversation"]), "who": "us", "at": at, "text": text}, **({"files": files} if files else {})))
+            snap["conversation"].append(dict({"id": "m-sent-%d" % len(snap["conversation"]), "who": "us", "at": at, "text": text, "by": c["user"], "byKind": "agent"}, **({"files": files} if files else {})))
         if files:
             self.sent_files.append((brand, t["id"], files))
         return {"ok": True, "sent": True, "warnings": [], "handled_at": at}
@@ -1906,11 +1913,16 @@ class MockEngines:
                 "attribution": {"bySender": {"agent1": 2, "auto": 1, "dondy_direct": 1, "gmail_direct": 1}},
                 "sources": {"answered": row(2, 1, 1, 0, 0, 0, 1), "closed": row(1, 0, 0, 0, 0, 1, 0), "replies": row(3, 1, 2, 1, 0, 0, 1)},
                 # engine 2026-10-07: tickets written to before the desk closed (17:00), by what followed their last message
-                "serviceHours": {"closeHour": 17, "received": {"total": 5, "email": 3, "whatsapp": 2}, "person": {"total": 2, "email": 2, "whatsapp": 0},
+                # engine 2026-12-03: `closed` is now ONLY a customer question shut with no reply (the serious one) and `filed`
+                # is the noise the system filed as needing no answer. 1+1+1+1+1 = the 5 received (email 1+1+1, whatsapp 1+1).
+                "serviceHours": {"closeHour": 17, "received": {"total": 5, "email": 3, "whatsapp": 2}, "person": {"total": 1, "email": 1, "whatsapp": 0},
                                  "auto": {"total": 1, "email": 0, "whatsapp": 1}, "closed": {"total": 1, "email": 1, "whatsapp": 0},
+                                 "filed": {"total": 1, "email": 1, "whatsapp": 0},
                                  "unanswered": {"total": 1, "email": 0, "whatsapp": 1},
                                  "unansweredTickets": [{"id": x["id"], "ch": "whatsapp", "at": a["date"] + "T13:05:00.000Z"}
-                                                       for x in t if x.get("channel") == "whatsapp"][:1]},
+                                                       for x in t if x.get("channel") == "whatsapp"][:1],
+                                 "closedNoReplyTickets": [{"id": x["id"], "ch": "email", "at": a["date"] + "T12:40:00.000Z", "by": "lyra"}
+                                                          for x in t if x.get("channel") != "whatsapp"][:1]},
                 "partial": False, "next": None, "serverMs": 900}
 
     def apiTicketLite(self, brand, a, c):
@@ -2247,9 +2259,30 @@ class MockEngines:
             hv = int(hashlib.sha256((brand + ds).encode()).hexdigest()[:8], 16)
             team_by = {"agent-two": hv % 4, "amit": (hv >> 4) % 3, "qa-check": 1} if state in ("ok", "no_kaching") else {}
             team_by = {k: v for k, v in team_by.items() if v}
-            days.append({"date": ds, "subs_team": sum(team_by.values()), "subs_team_by": team_by, "subs_bot": (hv >> 8) % 3,
-                         "subs_all_kaching": None if state != "ok" or warming else sum(team_by.values()) + (hv >> 8) % 3 + (hv >> 12) % 4,
-                         "orders_cancelled": None if state == "error" else (hv >> 16) % 5})
+            bot = (hv >> 8) % 3
+            row = {"date": ds, "subs_team": sum(team_by.values()), "subs_team_by": team_by, "subs_bot": bot,
+                   "subs_all_kaching": None if state != "ok" or warming else sum(team_by.values()) + bot + (hv >> 12) % 4,
+                   "orders_cancelled": None if state == "error" else (hv >> 16) % 5}
+            if os.environ.get("MOCK_CANCEL_NO_PROVIDER") != "1":
+                # engine 2026-12-03: the SAME number (agents + bot) split by the provider it was cancelled in. celesta and rozela
+                # run on Loop, so most of theirs lands there — that is the bug the owner reported (they read 0 every day).
+                # `subs_prov_by` is the same split per username (the bot under "auto") and sums EXACTLY to subs_by_provider, so the
+                # screen can drop test accounts from both by one rule.
+                # MOCK_CANCEL_NO_PROVIDER=1 is an engine from before the fix: the fields are absent, and the screen must still work.
+                prov = {p: 0 for p in ("kaching", "loop", "reign")}
+                prov_by, i = {}, 0
+                order = ("loop", "kaching", "reign") if brand in ("celesta", "rozela") else ("kaching", "loop", "reign")
+                for u, cnt in sorted(team_by.items()) + ([("auto", bot)] if bot else []):
+                    pu = {}
+                    for _ in range(cnt):
+                        pu[order[i % 3]] = pu.get(order[i % 3], 0) + 1
+                        prov[order[i % 3]] += 1
+                        i += 1
+                    if pu:
+                        prov_by[u] = pu
+                row["subs_by_provider"] = prov
+                row["subs_prov_by"] = prov_by
+            days.append(row)
             d += timedelta(days=1)
         # (cancelled so far, active at start, PACE for the whole month, last month: cancelled, active, rate). The rate so far = pace × day / days
         mo = {"rozela": (40, 820, 6.5, 112, 795, 14.09), "celesta": (55, 500, 11.0, 86, 491, 17.52), "apexmen": (40, 380, 10.5, 64, 376, 17.02)}.get(brand)
@@ -2265,6 +2298,8 @@ class MockEngines:
               "dropped_rows": 0, "last_error": ""}
         return {"ok": True, "brand": brand, "tz": "Asia/Jerusalem", "kaching": state, "days": days, "month": month, "prev_month": prev, "kaching_cache": kc,
                 "sources": {"subs_team": "ביטול מנוי מהמסך (כפתור, אחרי שליחה, תור הביטולים) — יומן הביקורת של המנוע",
+                            "subs_by_provider": "אותו מספר (נציגים + בוט) מפולח לפי הספק שבו בוטל המנוי: kaching / loop / reign.",
+                            "subs_prov_by": "אותו פילוח, מפורק גם לפי שם המשתמש שלחץ — כדי שסינון חשבונות הבדיקה יחול עליו בדיוק כמו על subs_team.",
                             "subs_bot": "ביטול אוטומטי של המנוע (auto-cancel) — יומן הביקורת",
                             "orders_cancelled": "הזמנות שבוטלו בשופיפיי לפי cancelled_at",
                             "subs_all_kaching": "כל החוזים שעברו ל-CANCELLED בקאצ׳ינג, מכל מקור",
