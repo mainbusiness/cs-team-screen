@@ -839,3 +839,7 @@ The A/B tests of the subscription-save offers and wording (`deliverables/save_la
   `hasSaveDiscount` / no stored offer (`planError`) = said, nothing can be sent. After one discount the row button is off and says why.
 - **Mock:** `MOCK_SWITCHES '{"rozela": {"loop": true, "loop_discount": false}}'`, `MOCK_LOOP_DISCOUNT_OUTCOME=verified|unverified|failed`, `MOCK_NO_SAVE_OFFER=1`.
   Tests: `tests/test_loop_discount.py`, `tests/test_loop_discount_browser.py` (the unverified rule mutation-checked). Shots: `screens/72_*`.
+
+## חוקי ממשק (הועבר מ-build-rules, 2026-12-07)
+- ⛔ **מצב חדש בכלי בדיקה חי מגיע לכל ענף שהוא מדווח עליו** (2026-10-14, מסך ה-CS): `--send-close` נוסף ל-`tools/live_ui_send.py` רק בענף הדסק העברי; בדסק האנגלי הכלי לחץ אישור רגיל ודיווח "FAIL — לא עבר לפנייה הבאה (3.83ש׳)" ו-"status sent" שהמתאם קרא ככשל חי של מסך שסוכנת עובדת בו (בפועל 0.14ש׳, done). כלל לכל harness חי/E2E עם ענפים פר-וריאנט (דסק, ערוץ, מותג): דגל מצב מנותב דרך **כל** ענף שמדווח תוצאה תחתיו, ומודפס הפקד שנלחץ בפועל פר ענף; ענף לעולם לא מדווח PASS/FAIL על מצב שלא הפעיל. טריגר: לפני דיווח כשל חי — לקרוא את שורת "clicked …" של אותו ענף; חסרה/מצביעה לכפתור אחר => הכשל של הכלי.
+- בדיקת מוטציה: "נכשל" אינו "נתפס" (2026-10-05, מסך הצוות CS): טסט נוסף בטעות לסוף `ticket_cache.py` במקום לקובץ הבדיקות; בדיקת המוטציה הריצה test id שלא קיים, קיבלה exit!=0 ודיווחה "CAUGHT" — הטסט לא רץ אף פעם והפונקציה עלתה לפרודקשן. ראה הכלל המלא ב-`system-builder/build-lessons.md`.

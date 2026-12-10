@@ -180,7 +180,7 @@
       // "לבטל את המנוי" in the send area (the owner's CS team, 2026-10-16)
       sx_btn: 'לבטל את המנוי', sx_off_token: 'אין חיבור לקאצ\'ינג במותג הזה — לבטל ידנית ב-Kaching.',
       sx_off_frozen: 'ביטולים מוקפאים כרגע במערכת — לבטל ידנית ב-Kaching.', sx_off_writes: 'ביטולים כבויים במערכת — לבטל ידנית ב-Kaching.', sx_off_reign: 'ביטולי Phoenix כבויים במערכת — לבטל ידנית ב-Reign.',
-      sx_checking: 'בודק את המנויים של {name}…', sx_q_one: 'בטוח/ה שרוצה לבטל את המנוי של {name}?', sx_q_many: 'ל{name} יש {n} מנויים פעילים. איזה לבטל?',
+      sx_checking: 'בודק את המנויים של {name}…', sx_q_one: 'בטוח/ה שרוצה לבטל את המנוי של {name}?', sx_q_many: 'ל{name} יש {n} מנויים פעילים. לסמן את המנויים לביטול (אפשר כמה):',
       sx_none: 'לא נמצא מנוי למייל {email}. אם הלקוח הזמין עם מייל או טלפון אחר, לבקש ממנו את מספר ההזמנה או את המייל של ההזמנה ולקשר כאן:',
       sx_ended: '✅ המנוי של {name} כבר מבוטל בקאצ\'ינג (נבדק עכשיו, {t}). אין מה לבטל שוב.', sx_ended_loop: '✅ המנוי של {name} כבר מבוטל ב-Loop (נבדק עכשיו, {t}). אין מה לבטל שוב.',
       sx_noemail: 'לא מזוהה מייל של הזמנה ללקוח הזה (למשל: בפנייה יש רק טלפון שלא תואם להזמנה), אז אי אפשר למצוא את המנוי. לבקש מהלקוח את מספר ההזמנה או את המייל שאיתו הזמין, ולקשר כאן:',
@@ -207,6 +207,10 @@
       sx_r_try_first: 'רוצה לנסות קודם', sx_r_other: 'סיבה אחרת',
       sx_save: 'לא לבטל — לשלוח הצעה קודם', sx_save_wait: 'לא לבטל — לחכות לתשובה', sx_save_card: 'לא לבטל — לשלוח קישור לעדכון כרטיס',
       sx_go_anyway: 'לבטל בכל זאת',
+      // several subscriptions in one go (Owner, 2026-12-10): "שיוכלו לבטל לו כמה מנויים ולא יצטרכו לפנות למנהל"
+      sx_pick_all: 'לסמן את כולם', sx_pick_none: 'לנקות סימון', sx_go_n: 'כן, לבטל {n} מנויים', sx_go_anyway_n: 'לבטל בכל זאת ({n})',
+      sx_working_n: 'מבטל ובודק {i} מתוך {n}…', sx_ok_n: '✅ {n} מנויים בוטלו — אומת {t}', sx_ok_old_n: '✅ {n} מנויים בוטלו דרך המערכת',
+      sx_partial: 'בוטלו {ok} מתוך {n}. מה שלא בוטל מסומן באדום:', sx_line_ok: '✅ בוטל ואומת', sx_btn_more: 'לבטל מנוי נוסף',
       sx_note: 'אחרי הביטול המערכת קוראת את המנוי שוב (Kaching / Phoenix / Loop) ומאשרת שהוא באמת מבוטל.',
       sx_ok: '✅ המנוי בוטל — אומת {t}', sx_ok_old: '✅ המנוי בוטל דרך המערכת', sx_fail: '❌ המנוי לא בוטל',
       sx_manual: 'לבטל ידנית ב-Kaching.', sx_unknown: 'לא ידוע אם המנוי בוטל. לבדוק ב-Kaching לפני ניסיון נוסף.',
@@ -537,7 +541,7 @@
       afs_order_refund: 'Shopify shows no refund yet. Make the refund in Shopify.',
       sx_btn: 'Cancel the subscription', sx_off_token: 'This brand has no Kaching connection — cancel it manually in Kaching.',
       sx_off_frozen: 'Cancellations are frozen right now — cancel it manually in Kaching.', sx_off_writes: 'Cancellations are switched off — cancel it manually in Kaching.', sx_off_reign: 'Phoenix cancellations are switched off — cancel it manually in Reign.',
-      sx_checking: "Checking {name}'s subscriptions…", sx_q_one: "Are you sure you want to cancel {name}'s subscription?", sx_q_many: '{name} has {n} active subscriptions. Which one to cancel?',
+      sx_checking: "Checking {name}'s subscriptions…", sx_q_one: "Are you sure you want to cancel {name}'s subscription?", sx_q_many: '{name} has {n} active subscriptions. Tick the ones to cancel (several is fine):',
       sx_none: 'No subscription found for {email}. If the customer ordered with another email or phone, ask them for the order number or the email of the order, and link it here:',
       sx_ended: "✅ {name}'s subscription is already cancelled in Kaching (checked just now, {t}). Nothing to cancel again.", sx_ended_loop: "✅ {name}'s subscription is already cancelled in Loop (checked just now, {t}). Nothing to cancel again.",
       sx_noemail: "This customer has no known order email (e.g. the ticket only has a phone that does not match an order), so the subscription cannot be found. Ask the customer for the order number or the email they ordered with, and link it here:",
@@ -563,6 +567,9 @@
       sx_r_try_first: 'wants to try first', sx_r_other: 'another reason',
       sx_save: "Don't cancel — send an offer first", sx_save_wait: "Don't cancel — wait for the answer", sx_save_card: "Don't cancel — send the card-update link",
       sx_go_anyway: 'Cancel anyway',
+      sx_pick_all: 'Select all', sx_pick_none: 'Clear', sx_go_n: 'Yes, cancel {n} subscriptions', sx_go_anyway_n: 'Cancel anyway ({n})',
+      sx_working_n: 'Cancelling and checking {i} of {n}…', sx_ok_n: '✅ {n} subscriptions cancelled — verified {t}', sx_ok_old_n: '✅ {n} subscriptions cancelled from this screen',
+      sx_partial: 'Cancelled {ok} of {n}. What was not cancelled is in red:', sx_line_ok: '✅ Cancelled and verified', sx_btn_more: 'Cancel another subscription',
       sx_note: 'After the cancel the system reads the subscription again (Kaching / Phoenix / Loop) and confirms it really is cancelled.',
       sx_ok: '✅ Subscription cancelled — verified {t}', sx_ok_old: '✅ Subscription cancelled from this screen', sx_fail: '❌ The subscription was NOT cancelled',
       sx_manual: 'Cancel it manually in Kaching.', sx_unknown: 'Unknown whether it was cancelled. Check in Kaching before trying again.',
@@ -3901,12 +3908,15 @@
       if (!b || noSubs(brand)) return;                          // not known yet, or a brand without subscriptions (selera): nothing at all
       const done = String(x.cancelled || '').split(',').filter(Boolean);
       const rec = ex.subCancel && typeof ex.subCancel === 'object' ? ex.subCancel : null;
+      // 2026-12-10 (Guy): a customer with several subscriptions - after a cancel the verdict stays AND the button stays ("לבטל מנוי נוסף"):
+      // the dialog reads the provider live, so it only offers what is still live, and says "already cancelled" when nothing is.
       if (rec && rec.state === 'cancelled' && done.indexOf(rec.contractId) >= 0) {
-        el.append(h('div', { class: 'ok-box', role: 'status', 'data-test': 'subx-ok' }, h('b', { text: t('sx_ok', { t: whenShort(rec.at) }) }),
-          rec.items && rec.items.length ? h('div', { class: 'small', dir: 'auto', text: itemsText(rec.items) }) : null));
-        return;
+        el.append(h('div', { class: 'ok-box', role: 'status', 'data-test': 'subx-ok' },
+          h('b', { text: done.length > 1 ? t('sx_ok_n', { n: done.length, t: whenShort(rec.at) }) : t('sx_ok', { t: whenShort(rec.at) }) }),
+          done.length === 1 && rec.items && rec.items.length ? h('div', { class: 'small', dir: 'auto', text: itemsText(rec.items) }) : null));
+      } else if (done.length) {
+        el.append(h('div', { class: 'ok-box', role: 'status', 'data-test': 'subx-ok' }, h('b', { text: done.length > 1 ? t('sx_ok_old_n', { n: done.length }) : t('sx_ok_old') })));
       }
-      if (done.length) { el.append(h('div', { class: 'ok-box', role: 'status', 'data-test': 'subx-ok' }, h('b', { text: t('sx_ok_old') }))); return; }
       if (rec && rec.state === 'failed') el.append(failBox(rec.reasonMsg || '', rec.reason, rec.provider));
       const pr = ex.subPause && typeof ex.subPause === 'object' ? ex.subPause : null;       // Loop pause / resume (Owner, 2026-11-20)
       if (pr) el.append(pauseBox(pr, pr.reasonMsg || ''));
@@ -3923,7 +3933,7 @@
       // 2026-11-18 (Owner, rozela): Kaching writes off, Phoenix / Reign cancels on -> the button stays on; the dialog decides per subscription
       const why = b.reignWrites === true || b.loopWrites === true ? '' : b.kachingReady === false ? t('sx_off_token') : b.cancelFrozen ? t('sx_off_frozen') : b.cancelEnabled === false ? t('sx_off_writes') : '';
       el.append(h('div', { class: 'actions subx-row' },
-        showCancel ? h('button', { class: 'btn danger-outline', type: 'button', 'data-test': 'subx-btn', text: t('sx_btn'), disabled: !!why || busy, onclick: open }) : null,
+        showCancel ? h('button', { class: 'btn danger-outline', type: 'button', 'data-test': 'subx-btn', text: t(done.length ? 'sx_btn_more' : 'sx_btn'), disabled: !!why || busy, onclick: open }) : null,
         showPause ? h('button', { class: 'btn', type: 'button', 'data-test': 'subp-btn', text: t('sp_btn'), disabled: busy, onclick: function () { openPause('pause'); } }) : null,
         showPause && b.loopWrites === true ? h('button', { class: 'btn', type: 'button', 'data-test': 'subd-btn', text: t('spd_btn'), disabled: busy, onclick: function () { openPause('postpone'); } }) : null,
         showDisc ? h('button', { class: 'btn', type: 'button', 'data-test': 'subdisc-btn', text: t('sd_btn'), disabled: busy || !!discWhy, title: discWhy || null, onclick: openDiscount }) : null,
@@ -3976,7 +3986,7 @@
       if (rec) S.tk.extras = Object.assign({}, S.tk.extras || {}, { subCancel: rec });
       if (cid) {
         const done = String(S.tk.ticket.cancelled || '').split(',').filter(Boolean);
-        if (done.indexOf(cid) < 0) done.push(cid);
+        (Array.isArray(cid) ? cid : [cid]).forEach(function (c) { if (done.indexOf(c) < 0) done.push(c); });
         S.tk.ticket.cancelled = done.join(',');
       }
       paint();
@@ -4038,49 +4048,104 @@
         return pv.frozen ? t('sx_off_frozen') : pv.writes === false ? t('sx_off_writes') : '';
       }
       function offLine(c) { const w = offWhy(c); return w ? h('div', { class: 'muted small', 'data-test': 'subx-off', text: w }) : null; }
-      let pick = list.length === 1 && !offWhy(list[0]) ? list[0].id : null;   // one = that one; several = the agent picks
+      // 2026-12-10 (Guy): several live subscriptions = checkboxes, nothing preselected, "select all"; the agent may tick several and cancel
+      // them in one go (before, one per ticket and the rest went to the CS manager). Each ticked subscription is its own apiSubCancel, one
+      // after the other, through the same provider gate + read-back as a single one; the result is shown per subscription.
+      const picks = [];
+      if (list.length === 1 && !offWhy(list[0])) picks.push(list[0].id);   // one = that one
       // Owner, 2026-11-15: "בטוח/ה?" + the advice from the chat. try_save -> the primary button is "don't cancel" (closes, back to the reply);
       // cancelling stays one click away ("לבטל בכל זאת"), never blocked, never typed digits.
       const adv = adviceOf(pv);
       const save = adv.verdict === 'try_save';
-      const goText = save ? t('sx_go_anyway') : t('sx_go');
-      const go = h('button', { class: save ? 'btn danger-outline' : 'btn danger', type: 'button', 'data-test': 'subx-go', text: goText, disabled: !pick });
+      function goLabel() {
+        const n = picks.length;
+        if (n > 1) return save ? t('sx_go_anyway_n', { n: n }) : t('sx_go_n', { n: n });
+        return save ? t('sx_go_anyway') : t('sx_go');
+      }
+      const go = h('button', { class: save ? 'btn danger-outline' : 'btn danger', type: 'button', 'data-test': 'subx-go', text: goLabel(), disabled: !picks.length });
       const keepBtn = save ? h('button', { class: 'btn primary', type: 'button', 'data-test': 'subx-save',
         text: t(adv.step === 'wait' ? 'sx_save_wait' : adv.step === 'card_update' ? 'sx_save_card' : 'sx_save'),
         onclick: function () { if (busy) return; dlg.close(); focusReply(); } }) : null;
       const result = h('div', { 'aria-live': 'assertive' });
+      const boxes = [];
+      function syncGo() { go.textContent = goLabel(); go.disabled = busy || !picks.length; }
+      function setPick(id, on) {
+        const i = picks.indexOf(id);
+        if (on && i < 0) picks.push(id);
+        if (!on && i >= 0) picks.splice(i, 1);
+      }
       box.append(adviceCard(adv));
       box.append(h('div', { 'data-test': 'subx-q' }, h('b', { text: list.length === 1 ? t('sx_q_one', { name: name }) : t('sx_q_many', { name: name, n: list.length }) })));
       if (list.length === 1) { box.append(contractLine(list[0], pv.email)); const ol = offLine(list[0]); if (ol) box.append(ol); }   // native append prints null as "null"
       else {
-        const opts = h('div', { class: 'subx-opts', role: 'radiogroup' });
+        const opts = h('div', { class: 'subx-opts', role: 'group' });
         list.forEach(function (c) {
           const off = !!offWhy(c);
-          const r = h('input', { type: 'radio', name: 'subx-pick', value: c.id, disabled: off });
-          r.addEventListener('change', function () { if (r.checked && !off) { pick = c.id; go.disabled = busy; } });
-          opts.append(h('label', { class: 'subx-opt' + (off ? ' is-off' : ''), 'data-test': 'subx-opt', 'data-off': off ? '1' : null },
+          const r = h('input', { type: 'checkbox', name: 'subx-pick', value: c.id, disabled: off });
+          r.addEventListener('change', function () { if (off) return; setPick(c.id, r.checked); syncGo(); });
+          boxes.push({ c: c, r: r, off: off });
+          opts.append(h('label', { class: 'subx-opt' + (off ? ' is-off' : ''), 'data-test': 'subx-opt', 'data-off': off ? '1' : null, 'data-cid': c.id },
             r, h('div', null, contractLine(c, ''), offLine(c))));
         });
-        box.append(opts, pv.email ? h('div', { class: 'small muted' }, h('bdi', { class: 'ltr', text: pv.email })) : null);
+        const pickable = boxes.filter(function (x) { return !x.off; });
+        const all = pickable.length > 1 ? h('button', { class: 'btn ghost small', type: 'button', 'data-test': 'subx-all', text: t('sx_pick_all'),
+          onclick: function () {
+            if (busy) return;
+            const every = pickable.every(function (x) { return x.r.checked; });
+            pickable.forEach(function (x) { x.r.checked = !every; setPick(x.c.id, !every); });
+            all.textContent = every ? t('sx_pick_all') : t('sx_pick_none');
+            syncGo();
+          } }) : null;
+        if (all) opts.addEventListener('change', function () { all.textContent = pickable.every(function (x) { return x.r.checked; }) ? t('sx_pick_none') : t('sx_pick_all'); });
+        if (all) box.append(h('div', { class: 'subx-all-row' }, all));      // native append prints null as "null"
+        box.append(opts);
+        if (pv.email) box.append(h('div', { class: 'small muted' }, h('bdi', { class: 'ltr', text: pv.email })));
       }
       box.append(h('div', { class: 'small muted', text: t('sx_note') }), result, h('div', { class: 'row-btns' }, save ? go : back, save ? keepBtn : go));
       go.addEventListener('click', async function () {
-        if (busy || !pick) return;
-        busy = true; go.disabled = true; back.disabled = true; if (keepBtn) keepBtn.disabled = true; go.textContent = t('sx_working');
+        if (busy || !picks.length) return;
+        const todo = list.filter(function (c) { return picks.indexOf(c.id) >= 0; }).map(function (c) { return c.id; });   // the list's order, not the click order
+        busy = true; go.disabled = true; back.disabled = true; if (keepBtn) keepBtn.disabled = true;
+        boxes.forEach(function (x) { x.r.disabled = true; });
         clear(result); paint();
-        const r = await engine('apiSubCancel', { id: id, contractId: pick, draft: draft }, brand);
-        busy = false; back.disabled = false; if (keepBtn) keepBtn.disabled = false; go.textContent = goText;
-        const rec = r && r.record && typeof r.record === 'object' ? Object.assign({}, r.record) : null;
-        if (rec && !r.verified) rec.reasonMsg = r.msg || '';
-        keep(id, rec, r && r.verified === true ? pick : null);
-        if (r && r.verified === true) {
+        const okIds = [], fails = [];
+        let lastRec = null, lastAt = '';
+        for (let i = 0; i < todo.length; i++) {
+          const cid = todo[i];
+          go.textContent = todo.length > 1 ? t('sx_working_n', { i: i + 1, n: todo.length }) : t('sx_working');
+          let r = null;
+          try { r = await engine('apiSubCancel', { id: id, contractId: cid, draft: draft }, brand); } catch (e) { r = null; }
+          const rec = r && r.record && typeof r.record === 'object' ? Object.assign({}, r.record) : null;
+          if (rec && !r.verified) rec.reasonMsg = r.msg || '';
+          if (rec) lastRec = rec;
+          if (r && r.verified === true) { okIds.push(cid); lastAt = r.at || lastAt; }
+          else fails.push({ cid: cid, r: r });
+          if (!S.tk || S.tk.id !== id) break;                  // the agent left the ticket: stop, never cancel on a ticket not on screen
+        }
+        busy = false; back.disabled = false; if (keepBtn) keepBtn.disabled = false; go.textContent = goLabel();
+        // the ticket's verdict = a success when any was cancelled (each failure is listed below and kept in the dialog)
+        const shown = okIds.length && lastRec && lastRec.state !== 'cancelled' ? Object.assign({}, lastRec, { state: 'cancelled', contractId: okIds[okIds.length - 1], reason: '', reasonMsg: '' }) : lastRec;
+        keep(id, shown, okIds.length ? okIds : null);
+        if (!fails.length) {
           dlg.close();
-          toast(t('sx_ok', { t: whenShort(r.at) }));
+          toast(okIds.length > 1 ? t('sx_ok_n', { n: okIds.length, t: whenShort(lastAt) }) : t('sx_ok', { t: whenShort(lastAt) }));
           refresh(brand, id);
           return;
         }
         go.hidden = true;                                       // a failure is read, not clicked again on reflex
-        result.append(failBox(r && r.error === 'write_unknown' ? t('sx_unknown') : (r && (r.msg || r.error)) || '', r && r.message, /^loop-/.test(String(pick)) ? 'loop' : ''));
+        if (todo.length > 1) {
+          result.append(h('div', { class: 'warn-box', role: 'alert', 'data-test': 'subx-partial', text: t('sx_partial', { ok: okIds.length, n: todo.length }) }));
+          list.filter(function (c) { return okIds.indexOf(c.id) >= 0; }).forEach(function (c) {
+            result.append(h('div', { class: 'ok-box', role: 'status', 'data-test': 'subx-line-ok' }, h('b', { text: t('sx_line_ok') }), contractLine(c, '')));
+          });
+        }
+        fails.forEach(function (f) {
+          const c = list.filter(function (x) { return x.id === f.cid; })[0];
+          const fb = failBox(f.r && f.r.error === 'write_unknown' ? t('sx_unknown') : (f.r && (f.r.msg || f.r.error)) || '', f.r && f.r.message, /^loop-/.test(String(f.cid)) || (c && c.provider === 'loop') ? 'loop' : '');
+          if (todo.length > 1 && c) fb.insertBefore(contractLine(c, ''), fb.children[1] || null);
+          result.append(fb);
+        });
+        if (okIds.length) refresh(brand, id);
       });
     }
 

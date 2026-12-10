@@ -57,7 +57,8 @@ def test_one_click_cancel_is_verified_and_stays_on_the_ticket(srv):
         ok = pg.locator("[data-test=subx-ok]")
         ok.wait_for()
         assert re.search(r"המנוי בוטל — אומת \d{1,2}:\d{2}", ok.inner_text()), ok.inner_text()
-        assert pg.locator("[data-test=subx-btn]").count() == 0                # done: no second cancel from here
+        more = pg.locator("[data-test=subx-btn]")                             # 2026-12-10: another subscription of the same customer can still be cancelled
+        assert more.count() == 1 and more.inner_text() == "לבטל מנוי נוסף", more.all_inner_texts()
         assert not dlg.is_visible()
         pg.reload()                                                           # every device: the verdict is on the ticket, not in this page
         pg.locator("[data-test=subx-ok]").wait_for()
@@ -525,3 +526,120 @@ def _reign_every(route, every):
     if j.get("ok"):
         j["contracts"] = j["contracts"] + [dict(REIGN_SUB, every=every)]
     route.fulfill(response=r, body=json.dumps(j))
+
+
+OTHER = {"id": "gid://shopify/SubscriptionContract/1112223334449", "status": "ACTIVE", "every": "1 month", "items": [{"title": "מוצר אחר", "quantity": 1}]}
+LOOPX = {"id": "loop-12345678", "status": "ACTIVE", "every": "1 month", "provider": "loop", "items": [{"title": "פורמולת לופ", "quantity": 1}]}
+
+
+def _with(extra):
+    def handler(route):
+        r = route.fetch()
+        j = r.json()
+        if j.get("ok"):
+            j["contracts"] = j["contracts"] + extra
+            j["loopWrites"] = True
+        route.fulfill(response=r, body=json.dumps(j))
+    return handler
+
+
+def _ticket_reads(sent, fail=()):
+    """The real engine writes each verified cancel onto the ticket (`cancelled`); the faked cancels below must show there too."""
+    def handler(route):
+        r = route.fetch()
+        j = r.json()
+        if j.get("ok") and isinstance(j.get("ticket"), dict):
+            done = [x for x in str(j["ticket"].get("cancelled") or "").split(",") if x]
+            done += [c for c in sent if c not in fail and c not in done]
+            j["ticket"]["cancelled"] = ",".join(done)
+        route.fulfill(response=r, body=json.dumps(j))
+    return handler
+
+
+def _cancel_answers(sent, fail=()):
+    def handler(route):
+        body = json.loads(route.request.post_data or "{}")
+        cid = body["args"]["contractId"]
+        sent.append(cid)
+        ok = cid not in fail
+        rec = {"state": "cancelled" if ok else "failed", "contractId": cid, "status": "CANCELLED" if ok else "ACTIVE", "items": [],
+               "at": "2026-12-10T09:00:00Z", "by": "agent1", "reason": "" if ok else "the gate refused: test"}
+        out = {"ok": ok, "verified": ok, "state": rec["state"], "status": rec["status"], "contractId": cid, "at": rec["at"],
+               "message": "" if ok else "the gate refused: test", "record": rec}
+        if not ok:
+            out["error"] = "not_cancelled"
+        route.fulfill(content_type="application/json", body=json.dumps(out))
+    return handler
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_several_subscriptions_can_all_be_cancelled_in_one_go(srv, width):
+    """the owner 2026-12-10: "שיהיה להם אופציה לראות את כל המנויים של הלקוח ולבטל כמה מנויים" - Kaching + Loop together, select all, one click."""
+    base, pwd = srv
+    sent = []
+    with pw.sync_playwright() as p:
+        browser, pg, errors = _login(p, base, pwd, width=width, routes=(("**/api/rozela/apiSubCancelPreview", _with([OTHER, LOOPX])),
+                                                                         ("**/api/rozela/apiSubCancel", _cancel_answers(sent)), ("**/api/rozela/ticket", _ticket_reads(sent))))
+        pg.goto(base + YOSSI)
+        pg.click("[data-test=subx-btn]")
+        pg.locator("[data-test=subx-opt]").nth(2).wait_for()
+        assert "3 מנויים פעילים" in pg.inner_text("[data-test=subx-q]")
+        assert pg.locator("[data-test=subx-opt] input[type=checkbox]").count() == 3
+        assert pg.is_disabled("[data-test=subx-go]"), "nothing is preselected"
+        pg.locator("[data-test=subx-opt]", has_text="0123").click()
+        pg.locator("[data-test=subx-opt]", has_text="פורמולת לופ").click()
+        assert pg.inner_text("[data-test=subx-go]") == "כן, לבטל 2 מנויים"
+        pg.click("[data-test=subx-all]")                                      # select all
+        assert pg.inner_text("[data-test=subx-go]") == "כן, לבטל 3 מנויים"
+        assert pg.inner_text("[data-test=subx-all]") == "לנקות סימון"
+        pg.click("[data-test=subx-go]")
+        ok = pg.locator("[data-test=subx-ok]")
+        ok.wait_for()
+        assert sent == [CID, OTHER["id"], LOOPX["id"]], sent                 # one gated cancel each, in the list's order
+        assert "3 מנויים בוטלו" in ok.inner_text(), ok.inner_text()
+        assert not pg.locator("#subx-dlg").is_visible()
+        assert pg.inner_text("[data-test=subx-btn]") == "לבטל מנוי נוסף"
+        assert not errors, errors
+        browser.close()
+
+
+def test_several_one_fails_the_rest_are_cancelled_and_the_failure_is_red(srv):
+    base, pwd = srv
+    sent = []
+    with pw.sync_playwright() as p:
+        browser, pg, errors = _login(p, base, pwd, routes=(("**/api/rozela/apiSubCancelPreview", _with([OTHER])),
+                                                           ("**/api/rozela/apiSubCancel", _cancel_answers(sent, fail=(OTHER["id"],))), ("**/api/rozela/ticket", _ticket_reads(sent, fail=(OTHER["id"],)))))
+        pg.goto(base + YOSSI)
+        pg.click("[data-test=subx-btn]")
+        pg.locator("[data-test=subx-opt]").nth(1).wait_for()
+        pg.click("[data-test=subx-all]")
+        pg.click("[data-test=subx-go]")
+        pg.locator("[data-test=subx-partial]").wait_for()
+        assert "בוטלו 1 מתוך 2" in pg.inner_text("[data-test=subx-partial]")
+        assert pg.locator("[data-test=subx-line-ok]", has_text="0123").count() == 1
+        fail = pg.locator("#subx-dlg [data-test=subx-fail]")
+        assert fail.count() == 1 and "4449" in fail.inner_text() and "המנוי לא בוטל" in fail.inner_text()
+        assert pg.locator("[data-test=subx-go]").is_hidden(), "a failure is read, not clicked again"
+        assert sent == [CID, OTHER["id"]]
+        assert not errors, errors
+        browser.close()
+
+
+def test_english_desk_several_subscriptions(srv):
+    base, pwd = srv
+    sent = []
+    with pw.sync_playwright() as p:
+        browser, pg, errors = _login(p, base, pwd, user="agent-en", routes=(("**/api/rozela/apiSubCancelPreview", _with([OTHER])),
+                                                                            ("**/api/rozela/apiSubCancel", _cancel_answers(sent)), ("**/api/rozela/ticket", _ticket_reads(sent))))
+        pg.goto(base + "/cs/en#/b/rozela/t/t18f2a03")
+        pg.click("[data-test=subx-btn]")
+        pg.locator("[data-test=subx-opt]").nth(1).wait_for()
+        assert "Tick the ones to cancel" in pg.inner_text("[data-test=subx-q]")
+        pg.click("[data-test=subx-all]")
+        assert pg.inner_text("[data-test=subx-go]") == "Yes, cancel 2 subscriptions"
+        pg.click("[data-test=subx-go]")
+        pg.locator("[data-test=subx-ok]").wait_for()
+        assert "2 subscriptions cancelled" in pg.inner_text("[data-test=subx-ok]")
+        assert len(sent) == 2
+        assert not errors, errors
+        browser.close()

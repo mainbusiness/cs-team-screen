@@ -1067,3 +1067,6 @@ details.sg > summary { cursor: pointer; font-weight: 700; }
 /* Loop "💸 הנחת שימור" (2026-11-28): the offer, said once, above the subscription choice */
 .subdisc-plan { margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: var(--ready-bg); }
 .subdisc-plan b { font-size: 16px; }
+/* several subscriptions in one cancel (2026-12-10) */
+.subx-all-row { display: flex; justify-content: flex-start; margin-bottom: 4px; }
+.subx-opt input[type=checkbox] { width: 18px; height: 18px; flex: 0 0 auto; }
