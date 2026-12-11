@@ -264,6 +264,25 @@ def _top(d, n=4):
     return ", ".join("%s %d" % (k, v) for k, v in items)
 
 
+_RISK_SIGNAL_HE = {"card_company": "חברת אשראי", "card_blocked": "כרטיס נחסם/הוחלף", "renewal_not_ordered": "חידוש שלא הזמין", "social_post": "איום ברשתות", "refuses_parcel": "מסרב לחבילה",
+                   "refund_now": "דורש החזר מיידי", "legal": "משפטי/משטרה", "shipped_cancel": "נשלחה + דורש ביטול"}
+
+
+def _risk_lines(cb):
+    """The chargeback-risk section of one brand (Owner, 2026-12-11): flagged / on time / late / not executed / became an alert, then the rows that were not done on time."""
+    if not cb or not cb.get("flagged"):
+        return []
+    out = ["סיכון הכחשת עסקה: סומנו %d (מהם אמקס %d) · בוצעו בזמן %d · באיחור %d · לא בוצעו %d · מהלא-בזמן הפכו להתראת Chargeblast / הכחשה: %d" % (
+        cb.get("flagged", 0), cb.get("amex", 0), cb.get("onTime", 0), cb.get("late", 0), cb.get("notExecuted", 0), cb.get("becameAlert", 0))]
+    for r in (cb.get("rows") or [])[:10]:
+        sig = ", ".join(_RISK_SIGNAL_HE.get(x, x) for x in str(r.get("signals") or "").split(",") if x)
+        out.append("  %s · %s · %s%s · סומן %s · %s%s" % (
+            r.get("order") or "?", r.get("agent") or "ללא נציג", sig or "?", " · אמקס" if r.get("amex") else "", str(r.get("at") or "")[:16].replace("T", " "),
+            "באיחור" if r.get("state") == "late" else "לא בוצע",
+            " · הפך להתראה/הכחשה" if (r.get("alert") or r.get("dispute")) else ""))
+    return out
+
+
 def compose_weekly(stats, local, days=7):
     """stats = {brand: weeklyStats dict | None}. Plain Hebrew text: totals first, then a short section per brand."""
     import datetime as dt
@@ -328,6 +347,7 @@ def compose_weekly(stats, local, days=7):
                 " (ספירה חלקית)" if wa.get("countsTruncated") else ""))
         if s.get("auditTruncated"):
             lines.append("שימו לב: היומן קוצר, חלק מהספירות חלקיות")
+        lines += _risk_lines(s.get("chargebackRisk"))
     return "סיכום שבועי " + end, "\n".join(lines)
 
 

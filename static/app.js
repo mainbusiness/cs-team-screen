@@ -170,6 +170,7 @@
       pp_res_fail: '❌ לא בוצע עד הסוף — לבדוק בקאצ׳ינג לפני כל ניסיון נוסף', pp_next_now: 'החיוב הבא לפי קאצ׳ינג עכשיו: {d}', pp_next_none: 'אין כרגע חיוב עתידי לפי קאצ׳ינג.',
       pp_st_done: '✓ בוצע', pp_st_unverified: '? התקבל, עוד לא נראה', pp_st_failed: '✗ קאצ׳ינג סירב', pp_st_unknown: '? התוצאה לא ידועה', pp_st_not_sent: '— לא נשלח',
       pp_full: 'לכל פרטי המנוי',
+      risk_chip: 'סיכון הכחשה', risk_amex_chip: 'אמקס — לבטל עכשיו',
       afs_title: 'ההודעה ל{name} נשלחה. נשאר לטפל:', afs_open: 'פתח את הפנייה', afs_done: 'טיפלתי', afs_chip: 'נשאר לטפל', afs_cancelled: 'המנוי של {name} בוטל אוטומטית',
       afs_sub_no_email: 'המנוי לא בוטל: לא מזוהה מייל של הזמנה ללקוח, אז אי אפשר למצוא את המנוי. לבקש מהלקוח מספר הזמנה או מייל, לקשר בפאנל ההזמנות ולבטל.',
       afs_sub_unreachable: 'המנוי לא בוטל: לא הצלחנו להתחבר למערכת המנויים. לבטל ידנית.',
@@ -532,6 +533,7 @@
       pp_res_fail: '❌ Not completed — check in Kaching before trying again', pp_next_now: 'Next charge per Kaching now: {d}', pp_next_none: 'No upcoming charge per Kaching right now.',
       pp_st_done: '✓ Done', pp_st_unverified: '? Accepted, not visible yet', pp_st_failed: '✗ Kaching refused', pp_st_unknown: '? Outcome unknown', pp_st_not_sent: '— Not sent',
       pp_full: 'All subscription details',
+      risk_chip: 'Chargeback risk', risk_amex_chip: 'AMEX — cancel now',
       afs_title: 'Your message to {name} was sent. Still to do:', afs_open: 'Open the ticket', afs_done: 'Done', afs_chip: 'Still to do', afs_cancelled: "{name}'s subscription was cancelled automatically",
       afs_sub_no_email: 'The subscription was NOT cancelled: the customer has no known order email, so the subscription cannot be found. Ask for the order number or email, link it in the orders panel, then cancel.',
       afs_sub_unreachable: 'The subscription was NOT cancelled: the subscriptions system could not be reached. Cancel it manually.',
@@ -1803,6 +1805,8 @@
     if (x.order_no) chips.push(h('span', { class: 'chip outline ltr', 'data-test': 'row-order' }, orderLink(S.brand, x.order_no, null)));
     if (x.cancelled) chips.push(h('span', { class: 'chip ok', text: t('cancelled_here') }));
     if (!open && /^\u26A0\uFE0F? ?ההודעה נשלחה/.test(String(x.action || ''))) chips.unshift(h('span', { class: 'chip bad', 'data-test': 'after-send-chip', text: t('afs_chip') }));
+    if (/^\u{1F534}/u.test(String(x.recommendation || ''))) chips.unshift(h('span', { class: 'chip bad risk-chip', 'data-test': 'risk-chip', 'data-risk': 'amex', text: t('risk_amex_chip') }));   // Owner, 2026-12-11: the chargeback-risk flag (engine/ChargebackRisk.gs); the engine writes the marker as the first character of the recommendation
+    else if (/^\u{1F6A8}/u.test(String(x.recommendation || ''))) chips.unshift(h('span', { class: 'chip bad risk-chip', 'data-test': 'risk-chip', 'data-risk': 'high', text: t('risk_chip') }));
     if (Number(x.siblings) > 0) chips.push(h('span', { class: 'chip sib', text: t('siblings_short', { n: Number(x.siblings) }) }));
     if (isAutoReplied(x)) chips.unshift(h('span', { class: 'chip bot', text: t('ar_label'), 'data-test': 'bot-chip' }));
     if (waFail(x)) chips.unshift(waFailChip(x));
@@ -2383,7 +2387,7 @@
     if (wf) body.append(waFailBox(k, x, wf));
     if (x.status === 'wa_queued') body.append(h('div', { class: 'wa-note', role: 'status', 'data-test': 'wa-queued' },
       h('span', { class: 'chip ch-wa big', text: t('wa_queued_chip') })));
-    if (x.recommendation) body.append(h('div', { class: 'todo', role: 'note', 'data-test': 'what-to-do' },
+    if (x.recommendation) body.append(h('div', { class: 'todo' + (/^[\u{1F534}\u{1F6A8}]/u.test(String(x.recommendation)) ? ' risk-todo' : ''), role: 'note', 'data-test': 'what-to-do', 'data-risk': /^\u{1F534}/u.test(String(x.recommendation)) ? 'amex' : (/^\u{1F6A8}/u.test(String(x.recommendation)) ? 'high' : '') },
       h('b', { text: t('what_to_do') }), h('div', { id: 'tk-reco', dir: 'auto', text: x.recommendation }),
       /הנחת שימור/.test(String(x.recommendation)) ? h('button', { class: 'btn small ghost', type: 'button', text: t('sg_btn'), 'data-test': 'sg-open', onclick: function () { SaveGuide.open(); } }) : null));
     const whyLines = isOpen && x.action ? actionLines(x.action, !!String(x.draft_text || '').trim()) : [];

@@ -284,6 +284,21 @@ def test_compose_is_plain_tidy_and_survives_a_missing_section():
     assert len(body) < 3000
 
 
+def test_weekly_report_carries_the_chargeback_risk_section_per_brand_and_stays_silent_without_flags():
+    # Owner, 2026-12-11: flagged / on time / late / not executed / became an alert, with order, agent, signal, when, what happened (engine ChargebackRisk.gs).
+    local = driver.israel_local(utc(2026, 12, 10, 16, 2))
+    cb = {"flagged": 5, "amex": 1, "onTime": 3, "late": 1, "notExecuted": 1, "becameAlert": 1,
+          "rows": [{"order": "#13324", "agent": "lyra", "signals": "card_company,refund_now", "at": "2026-12-09T08:15:00Z", "state": "not_done", "amex": True, "alert": True, "dispute": False},
+                   {"order": "#12390", "agent": "", "signals": "renewal_not_ordered", "at": "2026-12-09T09:00:00Z", "state": "late", "amex": False, "alert": False, "dispute": False}]}
+    _, body = driver.compose_weekly({"celesta": dict(STATS, chargebackRisk=cb)}, local)
+    assert "סיכון הכחשת עסקה: סומנו 5 (מהם אמקס 1) · בוצעו בזמן 3 · באיחור 1 · לא בוצעו 1 · מהלא-בזמן הפכו להתראת Chargeblast / הכחשה: 1" in body
+    assert "#13324 · lyra · חברת אשראי, דורש החזר מיידי · אמקס · סומן 2026-12-09 08:15 · לא בוצע · הפך להתראה/הכחשה" in body
+    assert "#12390 · ללא נציג · חידוש שלא הזמין · סומן 2026-12-09 09:00 · באיחור" in body
+    _, quiet = driver.compose_weekly({"celesta": dict(STATS, chargebackRisk={"flagged": 0})}, local)
+    _, none = driver.compose_weekly({"celesta": dict(STATS)}, local)
+    assert "סיכון הכחשת" not in quiet and "סיכון הכחשת" not in none
+
+
 def test_whatsapp_shows_disconnected_when_dondy_is_logged_out_and_the_accurate_volume():
     # ready False (logged out) or a week of "page not ready" alerts => NOT connected, even though the extension kept heartbeating.
     # And the accurate conversation-sourced volume: received / answered-by-a-person / still-waiting.
