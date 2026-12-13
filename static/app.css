@@ -1075,3 +1075,13 @@ details.sg > summary { cursor: pointer; font-weight: 700; }
 .chip.risk-chip { background: #b3261e; color: #fff; font-weight: 700; }
 .todo.risk-todo { border: 2px solid #b3261e; background: #fdecea; }
 .todo.risk-todo[data-risk="amex"] { border-color: #7a0b05; background: #fbd9d6; }
+
+/* CS request #6 (Agent Two, 2026-12-13): the 72-hour dispute clock — red line on the row, banner at the top of the ticket, the filter, the managers' board list */
+.row .disp-row { background: #b3261e; color: #fff; font-weight: 700; font-size: 12.5px; line-height: 1.35; border-radius: 6px; padding: 4px 8px; margin: 0 0 6px; }
+.row .disp-row.over { background: #7a0b05; }
+.disp-banner { background: #b3261e; color: #fff; font-weight: 700; padding: 10px 14px; border-radius: 8px; margin: 0 0 10px; line-height: 1.45; }
+.disp-banner.over { background: #7a0b05; outline: 3px solid #ffb4ab; }
+.disp-filter { border: 1px solid #b3261e; color: #b3261e; background: var(--card); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; min-height: 32px; margin: 0 8px 10px 0; }
+.disp-filter.on { background: #b3261e; color: #fff; }
+.disp-board { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 12px 0; }
+.disp-board.bad { border: 2px solid #b3261e; background: #fdecea; }

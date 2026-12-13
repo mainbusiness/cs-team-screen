@@ -229,6 +229,28 @@ def day_summary(rows, day, now, cfg):
     return {"day": day, "first_reply": c["first_reply"], "resolution": c["resolution"], "open_breach": v["counts"]["breach"], "open_risk": v["counts"]["risk"], "open": v["counts"]["open"]}
 
 
+DISPUTE_H = 72          # CS request #6 (Agent Two, 2026-12-13): a customer who mentioned a dispute / the card company -> 72 hours to refund, cancel or handle
+
+
+def disputes(rows_by_brand, now):
+    """Open tickets whose customer mentioned a dispute / the credit card company (engine row field dispute_at = the first such message).
+    overdue = 72 hours passed and the ticket is still open: the managers' board marks them. Ids, brands and times only."""
+    out, n_open = [], 0
+    for b, rows in rows_by_brand.items():
+        for r in rows:
+            if not isinstance(r, dict) or r.get("status") not in OPEN_ST:
+                continue
+            at = parse_ts(r.get("dispute_at"))
+            if at is None:
+                continue
+            n_open += 1
+            left_h = (at + DISPUTE_H * 3600 - now) / 3600.0
+            if left_h <= 0:
+                out.append({"id": r.get("id"), "brand": b, "ch": "whatsapp" if _is_wa(r) else "email", "at": at, "over_h": round(-left_h, 1)})
+    out.sort(key=lambda a: -a["over_h"])
+    return {"hours": DISPUTE_H, "open": n_open, "overdue_n": len(out), "overdue": out[:ALERT_MAX], "overdue_more": max(0, len(out) - ALERT_MAX)}
+
+
 def build(rows_by_brand, now, cfg=None):
     cfg = cfg or config()
     brands = {b: brand_view(rows, now, cfg) for b, rows in rows_by_brand.items()}
@@ -251,6 +273,7 @@ def build(rows_by_brand, now, cfg=None):
         "total": dict(tot, oldest=oldest, today=completed(allrows, day_lo, now + 1, cfg), window=completed(allrows, now - cfg["window_days"] * 86400, now + 1, cfg)),
         "brands": brands, "agents": agents,
         "alerts": alerts[:ALERT_MAX], "alerts_more": max(0, len(alerts) - ALERT_MAX),
+        "disputes": disputes(rows_by_brand, now),
         "banner": ("breach" if tot["breach"] else "risk" if tot["risk"] else None) if in_hours(now, cfg) else None,
     }
 

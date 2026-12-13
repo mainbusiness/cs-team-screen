@@ -171,6 +171,9 @@
       pp_st_done: '✓ בוצע', pp_st_unverified: '? התקבל, עוד לא נראה', pp_st_failed: '✗ קאצ׳ינג סירב', pp_st_unknown: '? התוצאה לא ידועה', pp_st_not_sent: '— לא נשלח',
       pp_full: 'לכל פרטי המנוי',
       risk_chip: 'סיכון הכחשה', risk_amex_chip: 'אמקס — לבטל עכשיו',
+      disp_banner: '⚠️ הלקוח הזכיר הכחשת עסקה / חברת אשראי — יש 72 שעות לזכות, לבטל מנוי או לטפל בלקוח. נשאר: {left} (עד {until})',
+      disp_over: '⚠️ הלקוח הזכיר הכחשת עסקה / חברת אשראי — עבר הזמן — לטפל מיד (72 השעות נגמרו ב-{until})',
+      disp_hours: '{n} שעות', disp_lt1: 'פחות משעה', disp_filter: '⚠️ הכחשת עסקה', disp_empty: 'אין פניות פתוחות שהוזכרה בהן הכחשת עסקה או חברת האשראי',
       afs_title: 'ההודעה ל{name} נשלחה. נשאר לטפל:', afs_open: 'פתח את הפנייה', afs_done: 'טיפלתי', afs_chip: 'נשאר לטפל', afs_cancelled: 'המנוי של {name} בוטל אוטומטית',
       afs_sub_no_email: 'המנוי לא בוטל: לא מזוהה מייל של הזמנה ללקוח, אז אי אפשר למצוא את המנוי. לבקש מהלקוח מספר הזמנה או מייל, לקשר בפאנל ההזמנות ולבטל.',
       afs_sub_unreachable: 'המנוי לא בוטל: לא הצלחנו להתחבר למערכת המנויים. לבטל ידנית.',
@@ -534,6 +537,9 @@
       pp_st_done: '✓ Done', pp_st_unverified: '? Accepted, not visible yet', pp_st_failed: '✗ Kaching refused', pp_st_unknown: '? Outcome unknown', pp_st_not_sent: '— Not sent',
       pp_full: 'All subscription details',
       risk_chip: 'Chargeback risk', risk_amex_chip: 'AMEX — cancel now',
+      disp_banner: '⚠️ The customer mentioned a chargeback / the credit card company — 72 hours to refund, cancel the subscription or handle the customer. Left: {left} (until {until})',
+      disp_over: '⚠️ The customer mentioned a chargeback / the credit card company — time is up — handle now (the 72 hours ended {until})',
+      disp_hours: '{n} hours', disp_lt1: 'under an hour', disp_filter: '⚠️ Chargeback', disp_empty: 'No open ticket mentions a chargeback or the credit card company',
       afs_title: 'Your message to {name} was sent. Still to do:', afs_open: 'Open the ticket', afs_done: 'Done', afs_chip: 'Still to do', afs_cancelled: "{name}'s subscription was cancelled automatically",
       afs_sub_no_email: 'The subscription was NOT cancelled: the customer has no known order email, so the subscription cannot be found. Ask for the order number or email, link it in the orders panel, then cancel.',
       afs_sub_unreachable: 'The subscription was NOT cancelled: the subscriptions system could not be reached. Cancel it manually.',
@@ -1747,6 +1753,36 @@
   const OLD_MS = 30 * 86400000;
   function waitedSince(x) { return ms(x.waiting_since) || ms(x.created_at) || 0; }
   function isOld(x) { const w = waitedSince(x); return !!w && Date.now() - w > OLD_MS; }
+  // CS request #6 (Agent Two, 2026-12-13): the customer mentioned a dispute / the credit card company -> 72 hours from that FIRST message (engine field dispute_at,
+  // engine/ChargebackRisk.gs cbdRecordNoLock_). Open tickets only: red line on the row + a banner at the top of the ticket, the row goes to the top of the queue,
+  // the "⚠️ הכחשת עסקה" filter, and past 72 hours "עבר הזמן — לטפל מיד" (the managers' board lists those, sla.py disputes()).
+  const DISP_MS = 72 * 3600000;
+  function dispAt(x) {
+    if (!x || OPEN.indexOf(x.status) < 0) return 0;
+    return ms(x.dispute_at) || 0;   // list rows carry it; the ticket view passes its list row (renderTicket)
+  }
+  function dispEnd(x) { const a = dispAt(x); return a ? a + DISP_MS : 0; }
+  function dispUntil(end) { try { return new Date(end).toLocaleString(LANG === 'en' ? 'en-GB' : 'he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+  function dispText(end) {
+    const left = end - Date.now();
+    if (left <= 0) return t('disp_over', { until: dispUntil(end) });
+    const hrs = Math.floor(left / 3600000);
+    return t('disp_banner', { left: hrs >= 1 ? t('disp_hours', { n: hrs }) : t('disp_lt1'), until: dispUntil(end) });
+  }
+  /** The red line / banner. data-disp-end lets the minute timer below keep "X hours" and the over state true without a re-render. */
+  function dispEl(x, cls, test) {
+    const end = dispEnd(x);
+    if (!end) return null;
+    const over = end <= Date.now();
+    return h('div', { class: cls + (over ? ' over' : ''), role: test === 'disp-banner' ? 'alert' : null, dir: 'auto', 'data-test': test, 'data-over': over ? '1' : '0', 'data-disp-end': String(end), text: dispText(end) });
+  }
+  setInterval(function () {
+    document.querySelectorAll('[data-disp-end]').forEach(function (el) {
+      const end = Number(el.getAttribute('data-disp-end')), over = end <= Date.now(), txt = dispText(end);
+      if (el.textContent !== txt) el.textContent = txt;
+      if ((el.getAttribute('data-over') === '1') !== over) { el.setAttribute('data-over', over ? '1' : '0'); el.classList.toggle('over', over); }
+    });
+  }, 60000);
   function sortRows(rows, tab) {
     // newest first everywhere (live QA 2026-10-05: 80-day-old abandoned-cart chats sat at the top of "new")
     const key = function (x) {
@@ -1759,6 +1795,7 @@
     return rows.slice().sort(function (a, b) { const sa = soon(a), sb = soon(b); if (sa !== sb) return sa < sb ? -1 : 1; return key(a) - key(b); });
   }
   function byChannel(rows) {
+    if (rows && S.disp) rows = rows.filter(function (x) { return !!dispAt(x); });   // the "⚠️ הכחשת עסקה" filter (CS request #6)
     if (!rows || !S.chan || S.chan === 'all') return rows;
     return rows.filter(function (x) { return S.chan === 'whatsapp' ? isWA(x) : !isWA(x); });
   }
@@ -1815,6 +1852,7 @@
     if (ob && (ob.state !== 'ok' || Date.now() - ob.at < 15 * 60000)) chips.unshift(h('span', { class: 'chip ' + Outbox.cls(ob), text: Outbox.label(ob), 'data-test': 'row-outbox', 'data-state': ob.state }));
     if (x.archived) chips.push(h('span', { class: 'chip', text: t('archived') }));
     const inner = [
+      dispEl(x, 'disp-row', 'disp-row'),
       h('div', { class: 'l1' }, h('span', { class: 'name', dir: 'auto', text: x.name || x.email || x.phone || t('no_name') }),
         h('span', { class: 'age' + (old ? ' old' : '') }, age)),
       h('div', { class: 'sum', dir: 'auto', text: rowText(x, 'summary') || x.subject || '' }),
@@ -1865,7 +1903,7 @@
     if (S.tab === 'auto') { go(listHash('ready'), true); return; }     // old bookmark of the removed queue
     const err = S.bootErr[S.brand];
     let rows = rowsFor(S.tab);
-    const sig = JSON.stringify([S.brand, S.tab, S.ticketId, S.chan || 'all', S.search.note || '', err || '', S.tab === 'search' ? [S.search.q, S.search.err, S.search.res] : rows,
+    const sig = JSON.stringify([S.brand, S.tab, S.ticketId, S.chan || 'all', S.disp ? 1 : 0, S.search.note || '', err || '', S.tab === 'search' ? [S.search.q, S.search.err, S.search.res] : rows,
       S.tab === 'auto' ? [S.auto[S.brand], S.autoMsg] : null, Outbox.ver(), Snooze.ver(), S.tab === 'autoreply' ? [S.ar[S.brand], S.autoMsg] : null, LANG === 'en' ? S.rowTr : null]);
     if (!force && sig === S.listSig) return;           // nothing changed: zero DOM work
     if (lp.contains(document.activeElement) && S.tab !== 'search' && !force) return;
@@ -1916,7 +1954,14 @@
       });
       lp.append(seg);
     }
+    const dispN = (OPEN.indexOf(S.tab) >= 0 || S.tab === 'today') ? (rowsForRaw(S.tab) || []).filter(function (x) { return !!dispAt(x); }).length : 0;
+    if (dispN || S.disp) {   // CS request #6: the dispute filter, shown when the tab holds one (or while it is on)
+      const fb = h('button', { type: 'button', class: 'disp-filter' + (S.disp ? ' on' : ''), 'aria-pressed': S.disp ? 'true' : 'false', 'data-test': 'disp-filter', text: t('disp_filter') + ' (' + dispN + ')' });
+      fb.addEventListener('click', function () { S.disp = !S.disp; renderList(true); });
+      lp.append(fb);
+    }
     if (!rows.length) {
+      if (S.disp) { lp.append(h('div', { class: 'empty', 'data-test': 'disp-empty' }, h('b', { text: t('disp_empty') }))); return; }
       lp.append(h('div', { class: 'empty' }, h('b', { text: t('empty_' + S.tab) }), h('span', { text: t('empty_hint') })));
       return;
     }
@@ -1928,8 +1973,8 @@
     // Owner, 2026-10-18: a template / a send that stays on the ticket takes it out of the tab while he is still on it, and the next
     // re-renders no longer hold it. The last list that DID hold the open ticket is kept for goNext, however many re-renders follow.
     if (S.ticketId && shown.ids.indexOf(S.ticketId) >= 0) S.listOfOpen = { id: S.ticketId, brand: shown.brand, tab: shown.tab, ids: shown.ids };
-    const fresh = work ? rows.filter(function (x) { return !isOld(x); }) : rows;
-    const old = work ? rows.filter(isOld) : [];
+    const fresh = work ? rows.filter(function (x) { return !isOld(x) || !!dispAt(x); }) : rows;   // a dispute ticket is never folded away (CS request #6)
+    const old = work ? rows.filter(function (x) { return isOld(x) && !dispAt(x); }) : [];
     fresh.forEach(function (x) { lp.append(rowEl(x)); });
     if (old.length) {
       S.oldOpen = S.oldOpen || {};
@@ -1985,7 +2030,10 @@
     const isBack = function (x) { return !Outbox.flagged(S.brand, x.id) && Snooze.back(S.brand, x); };
     const fl = rows.filter(function (x) { return Outbox.flagged(S.brand, x.id); });
     rows = fl.concat(rows.filter(isBack), rows.filter(function (x) { return !Outbox.flagged(S.brand, x.id) && !isBack(x); }));
-    return rows.filter(function (x) { return !isOld(x); }).concat(rows.filter(isOld));
+    rows = rows.filter(function (x) { return !isOld(x); }).concat(rows.filter(isOld));
+    // CS request #6 (Agent Two, 2026-12-13): a ticket whose customer mentioned a dispute / the card company goes to the top of the queue, the least time left first
+    const disp = rows.filter(function (x) { return !!dispAt(x); }).sort(function (a, b) { return dispEnd(a) - dispEnd(b); });
+    return disp.concat(rows.filter(function (x) { return !dispAt(x); }));
   }
 
   async function runSearch(q) {
@@ -2376,6 +2424,9 @@
         h('span', { id: 'tk-subject', dir: 'auto', text: x.subject }),
         h('span', { id: 'tk-subject-warning', class: 'chip bad', hidden: !enMode(x), role: 'status', text: 'Subject not translated yet — original shown' })) : null,
       x.summary ? h('p', { class: 'summary-line', id: 'tk-summary', dir: 'auto', text: x.summary }) : null);
+    const bt = boot(), lrow = !x.dispute_at && bt ? (bt.tickets || []).filter(function (y) { return y.id === x.id; })[0] : null;   // the engine serves dispute_at on the list row only
+    const disp = dispEl(lrow ? Object.assign({}, x, { dispute_at: lrow.dispute_at }) : x, 'disp-banner', 'disp-banner');   // CS request #6: at the top of the ticket
+    if (disp) tp.append(disp);
     tp.append(head);
 
     const body = h('div', { class: 'tk-body' });
@@ -7452,7 +7503,9 @@
       b_breach: 'SLA: {b} פניות חורגות מיעד המענה ({f} שעות עבודה)', b_risk: 'SLA: {k} פניות קרובות לחריגה מיעד המענה ({f} שעות עבודה)', b_risk_extra: '{k} קרובות לחריגה', b_oldest: 'הוותיקה ממתינה {o}', b_open: 'לוח SLA',
       pb_title: 'מדריך טיפול מהיר', pb_sub: 'ארבעה תרחישים שהופכים לצ׳ארג׳בק אם מתעכבים, וכרטיס שימור למנויים', pb_manager: 'מנהל השירות',
       pb_open_hint: 'מוצג פתוח כי זו פניית ביטול',
-      conv_frt: 'מענה ראשון של אדם היום (מהשיחות, זמן שעון)', conv_n: 'מדגם', conv_wa: 'וואטסאפ', conv_em: 'מייל', rows_note: 'מהרשימה'
+      conv_frt: 'מענה ראשון של אדם היום (מהשיחות, זמן שעון)', conv_n: 'מדגם', conv_wa: 'וואטסאפ', conv_em: 'מייל', rows_note: 'מהרשימה',
+      disp_title: '⚠️ הכחשת עסקה / חברת אשראי — עבר הזמן ({h} שעות) והפנייה עדיין פתוחה', disp_sub: '{n} פניות פתוחות שהלקוח הזכיר בהן הכחשת עסקה או חברת אשראי; {o} מהן עברו את {h} השעות',
+      disp_none: 'אין פנייה פתוחה שעברו בה {h} השעות', disp_at: 'הוזכר', disp_over: 'באיחור של', disp_more: 'ועוד {n} שלא מוצגות'
     };
     const EN = {
       title: 'SLA: response times', sub: 'First reply within {f} business hours · resolved within {r} hours', hours: 'Business hours: {h} ({s})', refresh: 'refreshes every minute',
@@ -7466,7 +7519,9 @@
       b_breach: 'SLA: {b} tickets are past the reply target ({f} business hours)', b_risk: 'SLA: {k} tickets are close to the reply target ({f} business hours)', b_risk_extra: '{k} close to breach', b_oldest: 'oldest has waited {o}', b_open: 'SLA board',
       pb_title: 'Quick handling guide', pb_sub: 'Four situations that turn into chargebacks when delayed, and the subscription-retention card', pb_manager: 'the CS manager',
       pb_open_hint: 'open because this is a cancel ticket',
-      conv_frt: 'First reply by a person today (from conversations, wall clock)', conv_n: 'sample', conv_wa: 'WhatsApp', conv_em: 'Email', rows_note: 'from the list'
+      conv_frt: 'First reply by a person today (from conversations, wall clock)', conv_n: 'sample', conv_wa: 'WhatsApp', conv_em: 'Email', rows_note: 'from the list',
+      disp_title: '⚠️ Chargeback / credit card company — time is up ({h} hours) and the ticket is still open', disp_sub: '{n} open tickets where the customer mentioned a chargeback or the card company; {o} of them are past {h} hours',
+      disp_none: 'No open ticket is past {h} hours', disp_at: 'Mentioned', disp_over: 'Late by', disp_more: 'and {n} more not shown'
     };
     const L = LANG === 'en' ? EN : HE;
     function d(k, v) { let s = L[k] || k; Object.keys(v || {}).forEach(function (x) { s = s.split('{' + x + '}').join(v[x]); }); return s; }
@@ -7505,7 +7560,7 @@
     function sigOf(x) {
       return x ? JSON.stringify([x.banner, x.in_hours, x.total && [x.total.open, x.total.breach, x.total.risk, x.total.oldest && x.total.oldest.wait_bh_s],
         Object.keys(x.brands || {}).map(function (b) { const c = x.brands[b].counts; return [b, c.open, c.breach, c.risk]; }), (x.alerts || []).map(function (a) { return [a.id, a.state, a.wait_bh_s]; }),
-        x.total && x.total.today, x.total && x.total.window, x.agents, x.missing_brands]) : '';
+        x.total && x.total.today, x.total && x.total.window, x.agents, x.missing_brands, x.disputes && [x.disputes.open, (x.disputes.overdue || []).map(function (a) { return [a.id, Math.floor(a.over_h)]; })]]) : '';
     }
     async function load() {
       if (st.busy) return;
@@ -7553,6 +7608,27 @@
         h('div', { class: 'small', 'data-test': 'sla-oldest', text: L.oldest + ': ' + (oldestBh === null ? '—' : fmtBh(oldestBh)) }),
         brand ? convLine(brand, today) : null, stat(win, 'first_reply'), stat(win, 'resolution'));
     }
+    /** CS request #6 (Agent Two, 2026-12-13): open tickets past the 72 hours since the customer mentioned a dispute / the card company (sla.py disputes()). */
+    function dispSection(x) {
+      const dz = x.disputes;
+      const box = h('div', { class: 'disp-board' + (dz && dz.overdue_n ? ' bad' : ''), 'data-test': 'disp-board' });
+      if (!dz) return box;
+      box.append(h('h4', { text: d('disp_title', { h: dz.hours }) }), h('div', { class: 'muted small', 'data-test': 'disp-board-sub', text: d('disp_sub', { n: dz.open, o: dz.overdue_n, h: dz.hours }) }));
+      if (!(dz.overdue || []).length) { box.append(h('div', { class: 'muted small', 'data-test': 'disp-board-none', text: d('disp_none', { h: dz.hours }) })); return box; }
+      const dm = function (sec) { try { return new Date(sec * 1000).toLocaleString(LANG === 'en' ? 'en-GB' : 'he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+      const tb = h('table', { class: 'dash-table sla-table', 'data-test': 'disp-overdue' }, h('thead', null, h('tr', null, [L.brand, L.channel, L.disp_at, L.disp_over, ''].map(function (c) { return h('th', { text: c }); }))));
+      const body = h('tbody');
+      dz.overdue.forEach(function (a) {
+        body.append(h('tr', { class: 'sla-row breach', 'data-test': 'disp-overdue-row', 'data-brand': a.brand, 'data-id': a.id },
+          h('td', null, h('bdi', { text: brandName(a.brand) })), h('td', { text: a.ch === 'whatsapp' ? L.whatsapp : L.email }), h('td', { text: dm(a.at) }),
+          h('td', null, h('b', { text: fmtH(a.over_h) })),
+          h('td', null, h('a', { class: 'btn small', href: '#/b/' + encodeURIComponent(a.brand) + '/t/' + encodeURIComponent(a.id), text: L.open_ticket }))));
+      });
+      tb.append(body);
+      box.append(h('div', { class: 'table-wrap' }, tb));
+      if (dz.overdue_more) box.append(h('div', { class: 'muted small', text: d('disp_more', { n: dz.overdue_more }) }));
+      return box;
+    }
     function dayLine(x) {
       const td = x.total.today || {}, fr = td.first_reply || {}, rs = td.resolution || {};
       return d('day_line', { fn: fr.n || 0, fp: pct(fr.within_pct), fm: fmtBh(fr.median), rn: rs.n || 0, rp: pct(rs.within_pct), b: x.total.breach, k: x.total.risk });
@@ -7574,6 +7650,7 @@
       names.forEach(function (b) { const v = x.brands[b]; row.append(card(brandName(b), v.counts, v.oldest ? v.oldest.wait_bh_s : null, v.window, 'sla-brand', b, false, x.day)); });
       st.el.append(row);
       if ((x.missing_brands || []).length) st.el.append(h('div', { class: 'note-box warn', 'data-test': 'sla-missing', text: d('missing', { b: x.missing_brands.map(brandName).join(', ') }) }));
+      st.el.append(dispSection(x));
       st.el.append(h('h4', { text: L.alerts }));
       if (!(x.alerts || []).length) st.el.append(h('div', { class: 'muted small', 'data-test': 'sla-none', text: L.none_alert }));
       else {

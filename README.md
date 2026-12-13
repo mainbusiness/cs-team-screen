@@ -119,6 +119,9 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && .venv/
 ## API shapes this screen relies on (from `engine/Api.gs` and the coordinator's final shapes, 2026-10-05)
 
 - `apiBoot` → `counts`, `tickets` (summary columns), `dryRun`, `cancelEnabled`, `cancelFrozen`, `brandName`, `serverTime`.
+  A row may carry `dispute_at` (2026-12-13, CS request #6): the customer's first message that mentions a chargeback / the credit card company
+  (engine `ChargebackRisk.gs` §5). Open tickets with it get the red 72-hour line / ticket banner, go to the top of the queue and have the
+  "⚠️ הכחשת עסקה" filter; past 72 h `/api/dash/sla` lists them under `disputes` for the managers' board.
   The top banner uses only these three switches. The AUTO_CANCEL chip comes from `apiAutoCancelList.switch`.
 - `apiTicket` → `ticket` (all 31 columns). `apiTicketExtras` → `extras` = the snapshot:
   `{orders, subscriptions, shipping, conversation, lookup, ...}`.
