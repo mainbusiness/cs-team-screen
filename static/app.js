@@ -171,6 +171,9 @@
       pp_st_done: '✓ בוצע', pp_st_unverified: '? התקבל, עוד לא נראה', pp_st_failed: '✗ קאצ׳ינג סירב', pp_st_unknown: '? התוצאה לא ידועה', pp_st_not_sent: '— לא נשלח',
       pp_full: 'לכל פרטי המנוי',
       risk_chip: 'סיכון הכחשה', risk_amex_chip: 'אמקס — לבטל עכשיו',
+      amex_chip: '💳 אמקס — לטפל ראשון (אין לנו התראות הכחשה על אמקס)', risk_words: 'סיכון הכחשה: {w}',
+      rsig_card_filed: 'כבר פנה לחברת האשראי', rsig_card_company: 'מאיים בחברת האשראי / בנק', rsig_card_blocked: 'חסם / ביטל את הכרטיס',
+      rsig_renewal_not_ordered: '״לא הזמנתי״ על חיוב חוזר', rsig_refuses_parcel: 'מסרב לקבל / להחזיר חבילה',
       disp_banner: '⚠️ הלקוח הזכיר הכחשת עסקה / חברת אשראי — יש 72 שעות לזכות, לבטל מנוי או לטפל בלקוח. נשאר: {left} (עד {until})',
       disp_over: '⚠️ הלקוח הזכיר הכחשת עסקה / חברת אשראי — עבר הזמן — לטפל מיד (72 השעות נגמרו ב-{until})',
       disp_hours: '{n} שעות', disp_lt1: 'פחות משעה', disp_filter: '⚠️ הכחשת עסקה', disp_empty: 'אין פניות פתוחות שהוזכרה בהן הכחשת עסקה או חברת האשראי',
@@ -537,6 +540,9 @@
       pp_st_done: '✓ Done', pp_st_unverified: '? Accepted, not visible yet', pp_st_failed: '✗ Kaching refused', pp_st_unknown: '? Outcome unknown', pp_st_not_sent: '— Not sent',
       pp_full: 'All subscription details',
       risk_chip: 'Chargeback risk', risk_amex_chip: 'AMEX — cancel now',
+      amex_chip: '💳 AMEX — handle first (we get no dispute alerts on Amex)', risk_words: 'Chargeback risk: {w}',
+      rsig_card_filed: 'already went to the card company', rsig_card_company: 'threatens the card company / bank', rsig_card_blocked: 'blocked / cancelled the card',
+      rsig_renewal_not_ordered: '"did not order" a renewal charge', rsig_refuses_parcel: 'refuses the parcel / the return',
       disp_banner: '⚠️ The customer mentioned a chargeback / the credit card company — 72 hours to refund, cancel the subscription or handle the customer. Left: {left} (until {until})',
       disp_over: '⚠️ The customer mentioned a chargeback / the credit card company — time is up — handle now (the 72 hours ended {until})',
       disp_hours: '{n} hours', disp_lt1: 'under an hour', disp_filter: '⚠️ Chargeback', disp_empty: 'No open ticket mentions a chargeback or the credit card company',
@@ -1762,6 +1768,23 @@
     return ms(x.dispute_at) || 0;   // list rows carry it; the ticket view passes its list row (renderTicket)
   }
   function dispEnd(x) { const a = dispAt(x); return a ? a + DISP_MS : 0; }
+  // Owner, 2026-12-14: "אמריקן אקספרס פלוס אנשים שהם מאיימים בהכחשה או לפנות לבנק יהיו למעלה ... אחרי זה ... המילים הכי גדולות שאנשים עושים לפני שהם מכחישים".
+  // Amex = the engine's `amex` field (paid with American Express: no dispute alerts) or the 🔴 marker; the risk words = the engine's `risk_sig` (tier A of the
+  // 2026-12-11 backtest) or the 🚨 / 🔴 marker. Queue levels: 0 Amex + a threat / the risk words · 1 the 72-hour dispute clock · 2 Amex · 3 the risk words · 4 the rest.
+  const RSIG = ['card_filed', 'card_company', 'card_blocked', 'renewal_not_ordered', 'refuses_parcel'];
+  function isAmex(x) { return !!(x && (x.amex || /^\u{1F534}/u.test(String(x.recommendation || '')))); }
+  function hasRiskWords(x) { return !!(x && (x.risk_sig || /^[\u{1F534}\u{1F6A8}]/u.test(String(x.recommendation || '')))); }
+  function riskWords(x) {
+    return String((x && x.risk_sig) || '').split(',').filter(function (k) { return RSIG.indexOf(k) >= 0; }).map(function (k) { return t('rsig_' + k); }).join(' · ');
+  }
+  function disputePrio(x) {
+    const amex = isAmex(x), disp = !!dispAt(x), words = hasRiskWords(x);
+    if (amex && (disp || words)) return 0;
+    if (disp) return 1;
+    if (amex) return 2;
+    if (words) return 3;
+    return 4;
+  }
   function dispUntil(end) { try { return new Date(end).toLocaleString(LANG === 'en' ? 'en-GB' : 'he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
   function dispText(end) {
     const left = end - Date.now();
@@ -1843,7 +1866,8 @@
     if (x.cancelled) chips.push(h('span', { class: 'chip ok', text: t('cancelled_here') }));
     if (!open && /^\u26A0\uFE0F? ?ההודעה נשלחה/.test(String(x.action || ''))) chips.unshift(h('span', { class: 'chip bad', 'data-test': 'after-send-chip', text: t('afs_chip') }));
     if (/^\u{1F534}/u.test(String(x.recommendation || ''))) chips.unshift(h('span', { class: 'chip bad risk-chip', 'data-test': 'risk-chip', 'data-risk': 'amex', text: t('risk_amex_chip') }));   // Owner, 2026-12-11: the chargeback-risk flag (engine/ChargebackRisk.gs); the engine writes the marker as the first character of the recommendation
-    else if (/^\u{1F6A8}/u.test(String(x.recommendation || ''))) chips.unshift(h('span', { class: 'chip bad risk-chip', 'data-test': 'risk-chip', 'data-risk': 'high', text: t('risk_chip') }));
+    else if (/^\u{1F6A8}/u.test(String(x.recommendation || '')) || x.risk_sig) chips.unshift(h('span', { class: 'chip bad risk-chip', 'data-test': 'risk-chip', 'data-risk': 'high', text: riskWords(x) ? t('risk_words', { w: riskWords(x) }) : t('risk_chip') }));   // Owner, 2026-12-14: the words that came before a dispute, named on the chip
+    if (x.amex && !/^\u{1F534}/u.test(String(x.recommendation || ''))) chips.unshift(h('span', { class: 'chip bad amex-chip', 'data-test': 'amex-chip', text: t('amex_chip') }));   // Owner, 2026-12-14: paid with Amex (engine field amex) -> first in the queue
     if (Number(x.siblings) > 0) chips.push(h('span', { class: 'chip sib', text: t('siblings_short', { n: Number(x.siblings) }) }));
     if (isAutoReplied(x)) chips.unshift(h('span', { class: 'chip bot', text: t('ar_label'), 'data-test': 'bot-chip' }));
     if (waFail(x)) chips.unshift(waFailChip(x));
@@ -2031,9 +2055,12 @@
     const fl = rows.filter(function (x) { return Outbox.flagged(S.brand, x.id); });
     rows = fl.concat(rows.filter(isBack), rows.filter(function (x) { return !Outbox.flagged(S.brand, x.id) && !isBack(x); }));
     rows = rows.filter(function (x) { return !isOld(x); }).concat(rows.filter(isOld));
-    // CS request #6 (Agent Two, 2026-12-13): a ticket whose customer mentioned a dispute / the card company goes to the top of the queue, the least time left first
-    const disp = rows.filter(function (x) { return !!dispAt(x); }).sort(function (a, b) { return dispEnd(a) - dispEnd(b); });
-    return disp.concat(rows.filter(function (x) { return !dispAt(x); }));
+    // CS request #6 (Agent Two, 2026-12-13): a ticket whose customer mentioned a dispute / the card company goes to the top of the queue, the least time left first.
+    // Owner, 2026-12-14: Amex + a threat first; then the dispute clock; then every Amex customer; then the risk words that come before a dispute; then the rest.
+    const lvl = function (x) { return disputePrio(x); };
+    return rows.map(function (x, i) { return { x: x, i: i, l: lvl(x), e: dispEnd(x) || Infinity }; })
+      .sort(function (a, b) { return (a.l - b.l) || (a.l <= 1 && a.e !== b.e ? (a.e < b.e ? -1 : 1) : 0) || (a.i - b.i); })
+      .map(function (o) { return o.x; });
   }
 
   async function runSearch(q) {

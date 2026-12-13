@@ -1073,6 +1073,7 @@ details.sg > summary { cursor: pointer; font-weight: 700; }
 
 /* chargeback-risk flag (Owner, 2026-12-11) */
 .chip.risk-chip { background: #b3261e; color: #fff; font-weight: 700; }
+.chip.amex-chip { background: #0b3d91; color: #fff; font-weight: 700; }   /* Owner, 2026-12-14: paid with Amex -> first in the queue */
 .todo.risk-todo { border: 2px solid #b3261e; background: #fdecea; }
 .todo.risk-todo[data-risk="amex"] { border-color: #7a0b05; background: #fbd9d6; }
 
