@@ -9,7 +9,7 @@ import argparse, datetime, difflib, html, json, os, re, struct, subprocess, sys,
 from collections import OrderedDict
 
 STORES = {'velora': 'x0mb1s-jv', 'rozela': 'achq3j-nj', 'celesta': 'k8eaxk-mb',
-          'apexmen': 'qz1gzf-ss', 'selera': 'cirurt-zr'}
+          'apexmen': 'qz1gzf-ss', 'selera': 'cirurt-zr', 'revora': 'w20ctm-ig'}   # revora: the owner 2026-12-14 (bot zip replies in Revora's group)
 API = '2026-10'
 UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/128 Safari/537.36'
 HERE = os.path.dirname(os.path.abspath(__file__))

@@ -1,6 +1,6 @@
 # zipfix — מילוי מיקודים בסקרין של צוות השירות
 
-Owner, 2026-10-10: "כפתור במסך שירות הלקוחות — קליק אחד עושה הכול ומחזיר את המיקודים לשלוח לספקית".
+Guy, 2026-10-10: "כפתור במסך שירות הלקוחות — קליק אחד עושה הכול ומחזיר את המיקודים לשלוח לספקית".
 זה ה-backend. ה-UI (interface-builder) והבוט בוואטסאפ (VPS) צורכים את ה-API למטה.
 **מקור הלוגיקה:** `Systems/Zip_Fixer/zipfix.py` — הועתק ללא שינוי בהתנהגות הפתרון
 (`parse_street`, `classify`, `resolve`, `fix_bad`, `verify_customer_zip`, `needs_review`).
@@ -40,7 +40,7 @@ Owner, 2026-10-10: "כפתור במסך שירות הלקוחות — קליק �
 - Shopify: **קריאה בלבד** (`read_orders`+`read_customers`), client-credentials, API 2026-10. אין שום mutation בקוד.
 
 ## הגדרה (Render env — מ-Keychain `cs-engine` דרך `deploy/render_deploy.py` / `deploy/zipfix_deploy.py env`)
-`SHOPIFY_CLIENT_ID_<BRAND>` + `SHOPIFY_CLIENT_SECRET_<BRAND>` ל-VELORA, ROZELA, CELESTA, APEXMEN, SELERA ·
+`SHOPIFY_CLIENT_ID_<BRAND>` + `SHOPIFY_CLIENT_SECRET_<BRAND>` ל-VELORA, ROZELA, CELESTA, APEXMEN, SELERA, REVORA (revora: 2026-12-14) ·
 `ZIPBOT_SECRET` (40 תווים; Keychain `cs-engine` חשבון `all/ZIPBOT_SECRET`) · `ZIPFIX_CACHE_DIR` · אופציונלי `ZIPFIX_JOBS_DIR`.
 בלי `ZIPBOT_SECRET` (או קצר מ-32) מסלול הבוט עונה 503. מותג בלי פרטי חיבור ⇒ 503 `not_configured`, לא ריצה ריקה.
 ⛔ התיקייה `lookups/` לא נקראת `data/`: ה-push של `render_deploy.py` מתעלם מכל תיקייה בשם `data`.
