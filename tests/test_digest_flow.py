@@ -195,5 +195,5 @@ def test_the_model_gets_room_to_think_before_the_json():
 
 def test_the_writer_is_told_closed_is_only_the_last_message():
     import digest as D
-    assert "never write that nobody answered" in D.RULES
+    assert "For ANY chat, never write that nobody answered" in D.RULES
     assert "אל תקרא לשיחה סגורה 'פתוחה'" in D.GUY_STYLE
