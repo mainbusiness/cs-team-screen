@@ -151,6 +151,8 @@ RULES = (
     "(em dash, en dash, double hyphen), at most one emoji and only on praise. "
     "Every chat you mention MUST be written exactly as given: the customer's first name, then the last 4 digits in brackets like (…4821). "
     "Mention EVERY chat in `left_with_no_reply` and `promises_not_kept`, and only those. Never invent a chat, a number or a fact. "
+    "Say exactly what `what_happened` says and no more: a closed chat was closed without an answer to the customer's LAST message; "
+    "never write that nobody answered the customer or that the customer got no answer at all (earlier messages may have been answered). "
     "Scolding (when there are such chats): say plainly what was not done and that it is expected to be handled first thing tomorrow "
     "morning. Direct, never humiliating, no threats. A chat in `shared_by_the_brand` was opened by nobody: say it is on everyone who "
     "was on shift in that brand, not on this person alone. "
@@ -162,7 +164,9 @@ RULES = (
 )
 GUY_STYLE = (
     "אתה כותב לגיא, הבעלים, סיכום יומי אחד של צוות השירות, בעברית מדוברת וקצרה. 3 עד 5 שורות, בלי טבלה, בלי כותרות, בלי מקפים ארוכים. "
-    "מי טוב היום, מי חלש, כמה שיחות נשארו בלי מענה לפי מותג, ודבר אחד שדורש ממנו החלטה רק אם יש כזה. רק מהעובדות שקיבלת, בלי להמציא. "
+    "מי טוב היום, מי חלש, כמה שיחות נשארו בלי מענה להודעה האחרונה לפי מותג, ודבר אחד שדורש ממנו החלטה רק אם יש כזה. רק מהעובדות שקיבלת, בלי להמציא. "
+    "open = שיחה פתוחה שההודעה האחרונה של הלקוח בה מחכה; closed = שיחה שנסגרה בלי מענה להודעה האחרונה של הלקוח (היא לא פתוחה); "
+    "promise = הבטחנו לחזור ועוד לא חזרנו. אל תקרא לשיחה סגורה 'פתוחה'. "
     "ענה ב-JSON בלבד: {\"text\": \"...\"}."
 )
 
@@ -173,7 +177,7 @@ def first_name(s):
     return (s.split() or [""])[0]
 
 
-def _call_llm(call, system, payload, max_tokens=700):
+def _call_llm(call, system, payload, max_tokens=2500):     # the model thinks first (measured 435 of 615 tokens): 700 cut the JSON off
     resp = call({"model": MODEL, "max_tokens": max_tokens, "system": system,
                  "messages": [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]})
     out = llm.json_of(llm.text_of(resp))
@@ -452,6 +456,9 @@ def register(app, d):
         try:
             facts = {"agents": [{"name": a["name"], "personal": sum(1 for i in a["items"] if i["mode"] == "personal"),
                                  "shared": sum(1 for i in a["items"] if i["mode"] == "shared"), "good": a["packet"]["good"],
+                                 "open": sum(1 for i in a["items"] if i["kind"] == "open"),
+                                 "closed": sum(1 for i in a["items"] if i["kind"] == "closed"),
+                                 "promise": sum(1 for i in a["items"] if i["kind"] == "promise"),
                                  "message_written": bool(a["text"])} for a in rec["agents"]],
                      "unanswered_by_brand": {}, "dropped_as_unproven": rec.get("dropped"), "engine_daystats": rec.get("daystats")}
             for a in rec["agents"]:

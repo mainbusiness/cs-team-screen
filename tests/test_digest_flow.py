@@ -179,3 +179,21 @@ def test_production_reads_the_secret_from_the_environment(monkeypatch, tmp_path)
     c = a.test_client()
     assert c.post("/api/digest/record", json={"day": DAY}, headers={"X-Digest-Token": "e" * 40}).status_code == 200
     assert c.post("/api/digest/record", json={"day": DAY}, headers={"X-Digest-Token": "x" * 40}).status_code == 403
+
+
+def test_the_model_gets_room_to_think_before_the_json():
+    """2026-12-17 live: Opus spent 435 of 615 output tokens thinking; max_tokens 700 cut the JSON -> Mark got no message."""
+    import digest as D
+    seen = {}
+
+    def fake(p):
+        seen.update(p)
+        return {"content": [{"type": "text", "text": '{"text": "x"}'}]}
+    D._call_llm(fake, "s", {})
+    assert seen["max_tokens"] >= 2000
+
+
+def test_the_writer_is_told_closed_is_only_the_last_message():
+    import digest as D
+    assert "never write that nobody answered" in D.RULES
+    assert "אל תקרא לשיחה סגורה 'פתוחה'" in D.GUY_STYLE
