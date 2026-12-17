@@ -470,6 +470,9 @@ def create_app(overrides=None):
         return jsonify({
             "ok": True, "user": public_user(u, u["username"]), "engine_role": erole,
             "brands": [{"id": b, "connected": b in engines} for b in u.get("brands", [])],
+            # the owner 2026-12-17: brands she may only READ - never in `brands`, so no list/board/zip/scan loop over `brands` ever reaches them
+            "view_brands": [{"id": b, "connected": b in engines, "read_only": True} for b in (u.get("view_brands") or [])
+                            if b not in u.get("brands", []) and erole not in (None, "viewer")],
             "can_manage_users": is_manager(u), "is_admin": "admin" in u.get("roles", []), "read_only": erole == "viewer",
             "valid_brands": valid_brands if is_manager(u) else [], "roles": list(ROLES),
             "mock": mock, "warnings": warnings, "assistant": bool(api_key) or mock or bool(o.get("LLM")),
@@ -638,7 +641,7 @@ def create_app(overrides=None):
         temp = security.temp_password()
         try:
             rec = store.create(actor["username"], str(b.get("username", "")).strip().lower(), security.hash_password(temp),
-                               {k: b.get(k) for k in ("display_name", "roles", "brands", "lang") if k in b}, valid_brands)
+                               {k: b.get(k) for k in ("display_name", "roles", "brands", "view_brands", "lang") if k in b}, valid_brands)
         except UserStoreError as e:
             return store_error(e, lang)
         return jsonify({"ok": True, "user": public_user(rec, actor["username"]), "temp_password": temp})
@@ -667,7 +670,7 @@ def create_app(overrides=None):
         lang = actor.get("lang", "he")
         b = request.get_json(silent=True) or {}
         try:
-            fields = UserStore.clean_fields({k: b[k] for k in ("display_name", "roles", "brands", "lang", "disabled") if k in b},
+            fields = UserStore.clean_fields({k: b[k] for k in ("display_name", "roles", "brands", "view_brands", "lang", "disabled") if k in b},
                                             valid_brands, partial=True)
         except UserStoreError as e:
             return store_error(e, lang)
@@ -679,10 +682,14 @@ def create_app(overrides=None):
                 if rec.get(k) != v:
                     changed_fields[k] = v
                     rec[k] = v
+            if rec.get("view_brands"):         # a view-only brand is never also a working brand (brands win)
+                vb = sorted(set(rec["view_brands"]) - set(rec.get("brands", [])))
+                if vb != rec["view_brands"]:
+                    rec["view_brands"] = changed_fields["view_brands"] = vb
             if not enabled_admins(all_users):
                 raise UserStoreError("last_admin")
 
-        security_change = any(k in fields for k in ("roles", "brands", "disabled"))
+        security_change = any(k in fields for k in ("roles", "brands", "view_brands", "disabled"))
         try:
             rec, changed = store.update(actor["username"], username, m, None, bump_sv=security_change)
         except UserStoreError as e:

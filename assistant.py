@@ -633,8 +633,9 @@ def register(app, d):
     store = d["store"]
     app.extensions["cs_assistant"] = {"knowledge": kcache, "assist_limiter": assist_limit, "translate_cache": tcache}
 
-    def gate(brand):
-        """(user, None) or (None, error response). Session + must_change + role + brand + connected."""
+    def gate(brand, view=False):
+        """(user, None) or (None, error response). Session + must_change + role + brand + connected.
+        view=True (only the incoming translation - a READ): a view-only brand (2026-12-17) passes too."""
         u, err = d["api_user"]()
         if err:
             return None, err
@@ -645,7 +646,7 @@ def register(app, d):
             role = None
         if role not in WORK_ROLES:
             return None, d["json_error"]("forbidden_role", 403, lang)
-        if brand not in u.get("brands", []):
+        if brand not in u.get("brands", []) and not (view and brand in (u.get("view_brands") or [])):
             return None, d["json_error"]("forbidden_brand", 403, lang)
         if brand not in d["engines"]:
             return None, d["json_error"]("brand_not_connected", 503, lang)
@@ -872,7 +873,7 @@ def register(app, d):
     @app.post("/api/<brand>/translate")
     def translate_in(brand):
         brand = str(brand).lower()
-        u, err = gate(brand)
+        u, err = gate(brand, view=True)
         if err:
             return err
         lang = d["ui_lang"](u)

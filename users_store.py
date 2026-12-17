@@ -176,6 +176,14 @@ class UserStore:
             if unknown:
                 raise UserStoreError("unknown_brand")
             out["brands"] = sorted(set(brands))
+        if "view_brands" in fields:
+            # the owner 2026-12-17: brands this user may only READ (a dispute handler gathering evidence). Never a brand she works in.
+            vb = fields.get("view_brands")
+            if not isinstance(vb, list) or any(not isinstance(b, str) or not BRAND_RE.match(b) for b in vb):
+                raise UserStoreError("bad_brands")
+            if [b for b in vb if b not in valid_brands]:
+                raise UserStoreError("unknown_brand")
+            out["view_brands"] = sorted(set(vb) - set(out.get("brands", fields.get("_current_brands") or [])))
         if "lang" in fields or not partial:
             lang = fields.get("lang", "he")
             if lang not in LANGS:
@@ -325,7 +333,7 @@ def public_user(u, viewer=CLI):
     tells the user manager that this viewer may not change it."""
     out = {
         "username": u["username"], "display_name": u.get("display_name", ""), "roles": u.get("roles", []),
-        "brands": u.get("brands", []), "lang": u.get("lang", "he"), "disabled": bool(u.get("disabled")),
+        "brands": u.get("brands", []), "view_brands": u.get("view_brands", []), "lang": u.get("lang", "he"), "disabled": bool(u.get("disabled")),
         "must_change": bool(u.get("must_change")), "created_at": u.get("created_at"),
         "updated_at": u.get("updated_at"), "last_login": u.get("last_login"),
     }

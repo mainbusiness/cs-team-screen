@@ -1007,11 +1007,10 @@ def authorize(user, brand, fn, lang, internal=False):
     table = dict(FN_TABLE, **INTERNAL_FNS) if internal else FN_TABLE
     if fn not in table:
         return 404, {"ok": False, "error": "forbidden_fn", "msg": messages.proxy_msg("forbidden_fn", lang)}
-    if brand not in user.get("brands", []):
+    if brand not in user.get("brands", []) and brand not in (user.get("view_brands") or []):
         return 403, {"ok": False, "error": "forbidden_brand", "msg": messages.proxy_msg("forbidden_brand", lang)}
-    try:
-        role = security.engine_role(roles)
-    except ValueError:
+    role = security.brand_role(user, brand)          # a view-only brand (2026-12-17) -> "viewer": the viewer walls below apply
+    if role is None:
         return 403, {"ok": False, "error": "forbidden_role", "msg": messages.proxy_msg("forbidden_role", lang)}
     if role not in table[fn][0] or (role == "viewer" and fn not in VIEWER_FNS):      # viewer: the table AND the literal list must both say yes
         return 403, {"ok": False, "error": "forbidden_role", "msg": messages.proxy_msg("forbidden_role", lang)}
@@ -1025,9 +1024,8 @@ def call(engines, transport, secret, user, brand, fn, args, lang, now=None, inte
     denied = authorize(user, brand, fn, lang, internal)
     if denied:
         return denied
-    roles = user.get("roles", [])
     table = dict(FN_TABLE, **INTERNAL_FNS) if internal else FN_TABLE
-    role = security.engine_role(roles)
+    role = security.brand_role(user, brand)          # the token carries the role IN THIS BRAND ("viewer" on a view-only brand)
     url = engines.get(brand)
     if not url:
         return 503, {"ok": False, "error": "brand_not_connected", "msg": messages.proxy_msg("brand_not_connected", lang)}

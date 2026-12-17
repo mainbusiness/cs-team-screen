@@ -1308,7 +1308,7 @@
   }
   async function engine(fn, args, brand) {
     const b = brand || S.brand;
-    if (isViewer() && VIEWER_FNS.indexOf(fn) < 0) return { ok: false, error: 'forbidden_role', msg: LANG === 'en' ? 'This account is read-only.' : 'החשבון הזה הוא לקריאה בלבד.' };
+    if ((isViewer() || roBrand(b)) && VIEWER_FNS.indexOf(fn) < 0) return { ok: false, error: 'forbidden_role', msg: LANG === 'en' ? 'This account is read-only.' : 'החשבון הזה הוא לקריאה בלבד.' };
     const r = await api('/api/' + encodeURIComponent(b) + '/' + fn, { args: args || {}, lang: LANG });
     if (r && r.refresh) afterUnknownWrite(b, args && args.id, r.msg);       // QA round 4: the write may have run
     return r;
@@ -1345,7 +1345,7 @@
   const boot = function () { return S.boots[S.brand] || null; };
   /** apiBoot.subscriptions === 'none' (e.g. selera): no subscriptions panel, no auto-cancel queue. */
   function noSubs(brand) { const b = S.boots[brand || S.brand]; return !!(b && String(b.subscriptions || '').toLowerCase() === 'none'); }
-  function connected(brand) { const c = S.me.brands.filter(function (x) { return x.id === (brand || S.brand); })[0]; return !!(c && c.connected); }
+  function connected(brand) { const c = S.me.brands.concat(viewBrands()).filter(function (x) { return x.id === (brand || S.brand); })[0]; return !!(c && c.connected); }
 
   // ---------------------------------------------------------------- routing
   function parseHash() {
@@ -1367,7 +1367,13 @@
   function listHash(tab) { return '#/b/' + encodeURIComponent(S.brand) + '/' + (tab || S.tab); }
   function ticketHash(id) { return '#/b/' + encodeURIComponent(S.brand) + '/t/' + encodeURIComponent(id); }
 
-  function canWork() { return S.me && (S.me.engine_role === 'agent' || S.me.engine_role === 'admin'); }
+  // the owner 2026-12-17: view-only brands (a dispute handler reads every brand for evidence, answers only in her own). The server sends them
+  // apart from S.me.brands, so every loop over S.me.brands (lists, boards, zip, scans) never reaches them; only the brand picker and the
+  // route do. On such a brand she is a viewer: no write control (canWork false), engine() refuses writes, the server refuses them twice.
+  function viewBrands() { return (S.me && Array.isArray(S.me.view_brands)) ? S.me.view_brands : []; }
+  function roBrand(b) { const x = b || S.brand; return !!x && viewBrands().some(function (v) { return v.id === x; }); }
+  function canWorkRole() { return S.me && (S.me.engine_role === 'agent' || S.me.engine_role === 'admin'); }
+  function canWork() { return canWorkRole() && !roBrand(); }
   // The read-only viewer (the owner 2026-11-09). The server refuses every write for him twice (Flask + engine); this is the third wall and the reason
   // no write control is drawn for him. VIEWER_FNS mirrors engine_proxy.VIEWER_FNS (a test compares the two lists).
   function isViewer() { return !!S.me && S.me.engine_role === 'viewer'; }
@@ -1377,10 +1383,11 @@
   function route() {
     const r = parseHash();
     const myBrands = S.me.brands.map(function (b) { return b.id; });
+    const readBrands = myBrands.concat(viewBrands().map(function (b) { return b.id; }));     // + view-only brands: the list / ticket route only
     $('dash-pane').hidden = true;
     if (r.view !== 'zip') Zip.leave();
     if (r.view === 'zip') {                            // מילוי מיקודים: anyone who works tickets, on their own brands only
-      if (!canWork()) return go('#/', true);
+      if (!canWorkRole()) return go('#/', true);
       const zb = r.brand && myBrands.indexOf(r.brand) >= 0 ? r.brand : (S.brand && myBrands.indexOf(S.brand) >= 0 ? S.brand : myBrands[0]);
       if (!zb) return go('#/', true);
       if (zb !== r.brand) return go('#/zip/' + encodeURIComponent(zb), true);
@@ -1420,16 +1427,16 @@
       renderTop(); renderBanners(); Settings.show(); Assist.sync();
       return;
     }
-    if (!canWork()) {                       // a pure user-manager has no ticket access
+    if (!canWorkRole()) {                   // a pure user-manager has no ticket access
       if (S.me.can_manage_users) return go('#/users', true);
     }
-    let brand = r.brand && myBrands.indexOf(r.brand) >= 0 ? r.brand : null;
+    let brand = r.brand && readBrands.indexOf(r.brand) >= 0 ? r.brand : null;
     if (!brand) brand = (localStorage.getItem('cs.brand') && myBrands.indexOf(localStorage.getItem('cs.brand')) >= 0) ? localStorage.getItem('cs.brand') : myBrands[0];
     if (!brand) { S.brand = null; renderTop(); renderNoBrand(); return; }
     if (brand !== r.brand) return go('#/b/' + encodeURIComponent(brand) + '/' + (r.tab || 'ready'), true);
     const brandChanged = brand !== S.brand;
     S.brand = brand;
-    localStorage.setItem('cs.brand', brand);
+    if (!roBrand(brand)) localStorage.setItem('cs.brand', brand);      // a view-only brand is never where she lands next time
     if (r.view === 'ticket') {
       S.view = 'ticket';
       if (S.ticketId !== r.id || brandChanged) openTicket(r.id);
@@ -1466,10 +1473,12 @@
     }
     if (canWork()) Zip.sync();                         // a zip run going on in the background: badge on 📮 + keep following it
     // Owner, 2026-10-14: "only I see the sales, in the managers' table" — no sales entry for anyone outside #/dash (the engine and proxy refuse agents too)
-    if (brands.length > 1 && S.view !== 'users' && S.view !== 'dash' && S.view !== 'zip') {
-      const sel = h('select', { class: 'brand', 'aria-label': 'brand' });
-      brands.forEach(function (b) {
-        sel.append(h('option', { value: b.id, text: brandName(b.id) + (b.connected ? '' : ' ·'), selected: b.id === S.brand ? 'selected' : null }));
+    const pick = S.view === 'settings' ? brands : brands.concat(viewBrands());          // view-only brands: in the picker, never in settings
+    const roTag = LANG === 'en' ? ' (view only)' : ' (צפייה בלבד)';
+    if (pick.length > 1 && S.view !== 'users' && S.view !== 'dash' && S.view !== 'zip') {
+      const sel = h('select', { class: 'brand', 'aria-label': 'brand', 'data-test': 'brand-picker' });
+      pick.forEach(function (b) {
+        sel.append(h('option', { value: b.id, text: brandName(b.id) + (b.read_only ? roTag : '') + (b.connected ? '' : ' ·'), selected: b.id === S.brand ? 'selected' : null }));
       });
       sel.value = S.brand || '';
       sel.addEventListener('change', function () {
@@ -1477,8 +1486,8 @@
         go(S.view === 'settings' ? '#/settings/' + encodeURIComponent(sel.value) : '#/b/' + encodeURIComponent(sel.value) + '/ready');
       });
       top.append(sel);
-    } else if (brands.length === 1 && S.view !== 'users' && S.view !== 'dash' && S.view !== 'zip') {
-      top.append(h('span', { class: 'who', text: brandName(brands[0].id) }));
+    } else if (pick.length === 1 && S.view !== 'users' && S.view !== 'dash' && S.view !== 'zip') {
+      top.append(h('span', { class: 'who', text: brandName(pick[0].id) + (pick[0].read_only ? roTag : '') }));
     }
     top.append(h('a', { class: 'dash-link', href: '/cs/en' + location.hash, 'data-test': 'english-workspace', title: 'English desk', 'aria-label': 'English desk', 'aria-current': LANG === 'en' ? 'page' : null },
       h('span', { class: 'tb-long', text: 'English desk' }), h('span', { class: 'tb-short', text: 'EN' })));
@@ -1530,6 +1539,8 @@
     const qb = Quality.can() ? Quality.banner() : null;               // the daily quality check is still open (2026-11-12): managers only
     if (qb) el.append(qb);
     if (S.view === 'users' || S.view === 'zip') return;
+    if (roBrand()) el.append(h('p', { class: 'banner info', role: 'status', 'data-test': 'view-only-brand',
+      text: LANG === 'en' ? 'View only: you can read and search here, not reply.' : 'צפייה בלבד: אפשר לקרוא ולחפש במותג הזה, לא לענות.' }));
     const b = boot();
     if (b) el.append(modeBanner(b));
     const age = listAge(S.brand);

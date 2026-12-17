@@ -188,6 +188,22 @@ def engine_role(roles) -> str:
     raise ValueError("user has no engine role")
 
 
+def brand_role(user, brand):
+    """The engine role this user has IN THIS BRAND, or None (the owner 2026-12-17, view-only brands).
+    A brand in `brands` -> the user's own role. A brand only in `view_brands` -> "viewer" (read-only there: the same walls as the
+    viewer account - VIEWER_FNS in Flask, API_VIEWER_FNS in the engine, no write control, no presence/activity, no boards).
+    Anything else -> None (forbidden_brand)."""
+    try:
+        role = engine_role(user.get("roles", []))
+    except ValueError:
+        return None
+    if brand in (user.get("brands") or []):
+        return role
+    if brand in (user.get("view_brands") or []):
+        return "viewer"
+    return None
+
+
 def mint_engine_token(secret: str, user: str, role: str, brands, lang: str, ttl_s: int = ENGINE_TOKEN_TTL_S, now=None) -> str:
     if not isinstance(secret, str) or len(secret) < TOKEN_SECRET_MIN:
         raise ValueError("TOKEN_SECRET missing or shorter than 32 characters")

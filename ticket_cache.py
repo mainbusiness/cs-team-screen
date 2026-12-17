@@ -321,13 +321,15 @@ class TicketCache:
         return out
 
     @staticmethod
-    def _for_user(data, user):
+    def _for_user(data, user, brand=None):
         d = dict(data)
         d["user"] = user["username"]
-        try:
-            d["role"] = security.engine_role(user.get("roles", []))
-        except ValueError:
-            d["role"] = None
+        d["role"] = security.brand_role(user, brand) if brand else None
+        if not brand:
+            try:
+                d["role"] = security.engine_role(user.get("roles", []))
+            except ValueError:
+                d["role"] = None
         d["lang"] = user.get("lang", "he")
         return d
 
@@ -371,7 +373,7 @@ class TicketCache:
             timing("cache", None, "list-hit")
             if age > LIST_TTL_S:
                 self._background(("boot", brand), lambda: self._fetch_boot(user, brand))
-            out = self._for_user(e["data"], user)
+            out = self._for_user(e["data"], user, brand)
             out["ok"] = True
             out["cache"] = {"hit": True, "age_s": round(age, 1)}
             out["syncedAge"] = self.synced_age(brand)
@@ -379,7 +381,7 @@ class TicketCache:
         out = self._once(("boot", brand), lambda: self._fetch_boot(user, brand))
         if not out.get("ok"):
             return 200, out
-        out = self._for_user({k: v for k, v in out.items() if k not in PER_USER}, user)
+        out = self._for_user({k: v for k, v in out.items() if k not in PER_USER}, user, brand)
         out["cache"] = {"hit": False, "age_s": 0}
         out["syncedAge"] = 0
         return 200, out
@@ -472,10 +474,7 @@ class TicketCache:
         Falls back to a full apiBoot when the engine lacks apiChanges, our version is too old, or the list is starving."""
         e = self._boot_entry(brand)
         now = self.clock()
-        try:
-            work = security.engine_role(user.get("roles", [])) in READ_ROLES
-        except ValueError:
-            work = False
+        work = security.brand_role(user, brand) in READ_ROLES
         with self.lock:
             feed = self.feed.get(brand)
         since_i = feed["v"] if feed else self._int(e["data"].get("version")) if e else None
@@ -1061,14 +1060,13 @@ def register(app, d):
         if err:
             return None, err
         lang = u.get("lang", "he")
-        try:
-            role = security.engine_role(u.get("roles", []))
-        except ValueError:
-            role = None
+        if not BRAND_RE.match(brand):
+            return None, d["json_error"]("forbidden_brand", 403, lang)
+        role = security.brand_role(u, brand)           # the role IN THIS BRAND: "viewer" on a view-only brand (2026-12-17)
+        if role is None and brand not in u.get("brands", []) and brand not in (u.get("view_brands") or []):
+            return None, d["json_error"]("forbidden_brand", 403, lang)
         if work and role not in (READ_ROLES if read else WORK_ROLES):
             return None, d["json_error"]("forbidden_role", 403, d["ui_lang"](u))
-        if not BRAND_RE.match(brand) or brand not in u.get("brands", []):
-            return None, d["json_error"]("forbidden_brand", 403, lang)
         if brand not in d["engines"]:
             return None, d["json_error"]("brand_not_connected", 503, lang)
         return u, None
@@ -1117,7 +1115,7 @@ def register(app, d):
                 return jsonify({"ok": False, "error": "not_cached"})
             return jsonify(ticket_body(e["full"], cache.meta(brand, e, True)))
         fresh = body.get("fresh") is True
-        viewer = security.engine_role(u.get("roles", [])) == "viewer"        # a read-only viewer is neither activity nor presence
+        viewer = security.brand_role(u, brand) == "viewer"        # a read-only viewer (or a view-only brand) is neither activity nor presence
         if body.get("open") is True and body.get("revalidate") is not True and not viewer:   # an agent opened it (dashboard activity)
             act = app.extensions["cs"].get("activity")
             if act:
@@ -1151,7 +1149,7 @@ def register(app, d):
         if not isinstance(tid, str) or not ID_RE.match(tid):
             return d["json_error"]("bad_request", 400, d["ui_lang"](u))
         at = float(at) if isinstance(at, (int, float)) and not isinstance(at, bool) else 0.0
-        others = [] if security.engine_role(u.get("roles", [])) == "viewer" else presence_mark(u, brand, tid, body.get("ed") is True)
+        others = [] if security.brand_role(u, brand) == "viewer" else presence_mark(u, brand, tid, body.get("ed") is True)
         full, e, meta = cache.watch(u, brand, tid, at)
         if e:
             return jsonify(dict(localized(dict(e), d["ui_lang"](u), "apiTicket"), others=others))
