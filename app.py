@@ -46,6 +46,7 @@ import sysreq
 import notice
 import owners
 import quality
+import digest
 from zipfix import routes as zipfix_routes
 from users_store import ROLES, PgUserStore, UserStore, UserStoreError, public_user
 
@@ -258,6 +259,8 @@ def create_app(overrides=None):
         if request.path.startswith("/bot/zipfix"):       # machine route: no session, authenticated by X-Zipbot-Token instead
             return
         if sysreq.MACHINE_PATH_RE.match(request.path):   # the two machine routes only (the Mini): no session, HMAC token in X-HQ-Token
+            return
+        if digest.MACHINE_PATH_RE.match(request.path):   # the end-of-day sender (the Mac): no session, X-Digest-Token = DIGEST_SECRET
             return
         origin = request.headers.get("Origin")
         if origin:
@@ -771,6 +774,13 @@ def create_app(overrides=None):
     app.extensions["cs"]["quality"] = quality_store
     quality.register(app, {"api_user": api_user, "json_error": json_error, "ui_lang": ui_lang, "is_manager": is_manager, "store": store,
                            "quality": quality_store, "log": act_log, "cache": tcache, "engines": engines})
+
+    # the end-of-day message to every agent + the owner's summary (Owner, 2026-12-17, brief B): built at 17:05 (Fri 13:05), sent from the Mac
+    digest_store = o.get("DIGEST_STORE") or (digest.PgDigestStore(pgdb) if pgdb else digest.DigestStore(
+        o.get("DIGEST_PATH", os.environ.get("DIGEST_PATH", os.path.join(cache_base, "digest.json")))))
+    digest.register(app, {"api_user": api_user, "json_error": json_error, "ui_lang": ui_lang, "is_manager": is_manager, "store": store,
+                          "quality": quality_store, "log": act_log, "cache": tcache, "engines": engines, "llm": llm_call, "digest": digest_store,
+                          "secret": o.get("DIGEST_SECRET", os.environ.get("DIGEST_SECRET", "")), "start_thread": bool(o.get("DASH_SNAPSHOT_THREAD"))})
 
     @app.errorhandler(404)
     def nf(_e):

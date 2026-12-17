@@ -176,7 +176,7 @@
       rsig_renewal_not_ordered: '״לא הזמנתי״ על חיוב חוזר', rsig_refuses_parcel: 'מסרב לקבל / להחזיר חבילה',
       disp_banner: '⚠️ הלקוח הזכיר הכחשת עסקה / חברת אשראי — יש 72 שעות לזכות, לבטל מנוי או לטפל בלקוח. נשאר: {left} (עד {until})',
       disp_over: '⚠️ הלקוח הזכיר הכחשת עסקה / חברת אשראי — עבר הזמן — לטפל מיד (72 השעות נגמרו ב-{until})',
-      disp_hours: '{n} שעות', disp_lt1: 'פחות משעה', disp_filter: '⚠️ הכחשת עסקה', disp_empty: 'אין פניות פתוחות שהוזכרה בהן הכחשת עסקה או חברת האשראי',
+      disp_hours: '{n} שעות', disp_lt1: 'פחות משעה', disp_filter: '⚠️ הכחשת עסקה', disp_pin: '⚠️ הכחשות עסקה ({n})', disp_pin_over: 'עבר הזמן', disp_pin_left: '{n} ש׳', disp_pin_lt1: '<שעה', disp_pin_amex: 'אמקס', disp_pin_more: '+{n} עוד', disp_empty: 'אין פניות פתוחות שהוזכרה בהן הכחשת עסקה או חברת האשראי',
       afs_title: 'ההודעה ל{name} נשלחה. נשאר לטפל:', afs_open: 'פתח את הפנייה', afs_done: 'טיפלתי', afs_chip: 'נשאר לטפל', afs_cancelled: 'המנוי של {name} בוטל אוטומטית',
       afs_sub_no_email: 'המנוי לא בוטל: לא מזוהה מייל של הזמנה ללקוח, אז אי אפשר למצוא את המנוי. לבקש מהלקוח מספר הזמנה או מייל, לקשר בפאנל ההזמנות ולבטל.',
       afs_sub_unreachable: 'המנוי לא בוטל: לא הצלחנו להתחבר למערכת המנויים. לבטל ידנית.',
@@ -545,7 +545,7 @@
       rsig_renewal_not_ordered: '"did not order" a renewal charge', rsig_refuses_parcel: 'refuses the parcel / the return',
       disp_banner: '⚠️ The customer mentioned a chargeback / the credit card company — 72 hours to refund, cancel the subscription or handle the customer. Left: {left} (until {until})',
       disp_over: '⚠️ The customer mentioned a chargeback / the credit card company — time is up — handle now (the 72 hours ended {until})',
-      disp_hours: '{n} hours', disp_lt1: 'under an hour', disp_filter: '⚠️ Chargeback', disp_empty: 'No open ticket mentions a chargeback or the credit card company',
+      disp_hours: '{n} hours', disp_lt1: 'under an hour', disp_filter: '⚠️ Chargeback', disp_pin: '⚠️ Chargebacks ({n})', disp_pin_over: 'time is up', disp_pin_left: '{n}h', disp_pin_lt1: '<1h', disp_pin_amex: 'Amex', disp_pin_more: '+{n} more', disp_empty: 'No open ticket mentions a chargeback or the credit card company',
       afs_title: 'Your message to {name} was sent. Still to do:', afs_open: 'Open the ticket', afs_done: 'Done', afs_chip: 'Still to do', afs_cancelled: "{name}'s subscription was cancelled automatically",
       afs_sub_no_email: 'The subscription was NOT cancelled: the customer has no known order email, so the subscription cannot be found. Ask for the order number or email, link it in the orders panel, then cancel.',
       afs_sub_unreachable: 'The subscription was NOT cancelled: the subscriptions system could not be reached. Cancel it manually.',
@@ -1655,7 +1655,43 @@
         t('tab_' + id), n !== '' ? h('span', { class: 'n', text: String(n) }) : null);
       el.append(a);
     });
+    const pin = dispPin(b);
+    if (pin) el.prepend(pin);
   }
+  // Owner, 2026-12-18: "בפניות של ההכחשות עסקה לשים אותם בסרגל למעלה כי הם עונים מלמטה" — the agents work the list from the bottom up, so the dispute rows
+  // at the top of the queue are scrolled past. The open dispute tickets (72-hour clock, or Amex + a threat = disputePrio 0-1) are pinned FIRST in the sticky
+  // tabs bar: one red chip per ticket (name · hours left), visible from every tab and while a ticket is open. Same set as the top of the queue, nothing new.
+  function dispPinRows(b) {
+    return ((b && b.tickets) || []).filter(function (x) { return OPEN.indexOf(x.status) >= 0 && disputePrio(x) <= 1 && !Outbox.hidesRow(S.brand, x.id, x); })
+      .sort(function (a, c) { return (dispEnd(a) || Infinity) - (dispEnd(c) || Infinity); });
+  }
+  function dispPinLeft(x) {
+    const end = dispEnd(x);
+    if (!end) return t('disp_pin_amex');
+    const left = end - Date.now();
+    if (left <= 0) return t('disp_pin_over');
+    return left < 3600000 ? t('disp_pin_lt1') : t('disp_pin_left', { n: Math.floor(left / 3600000) });
+  }
+  const DISP_PIN_MAX = 6;
+  function dispPin(b) {
+    const rows = dispPinRows(b);
+    if (!rows.length) return null;
+    const bar = h('span', { class: 'disp-pin', role: 'group', 'data-test': 'disp-pin', 'aria-label': t('disp_pin', { n: rows.length }) },
+      h('span', { class: 'disp-pin-t', text: t('disp_pin', { n: rows.length }) }));
+    rows.slice(0, DISP_PIN_MAX).forEach(function (x) {
+      const end = dispEnd(x), over = !!end && end <= Date.now();
+      bar.append(h('a', { class: 'disp-pin-tk' + (over ? ' over' : '') + (x.id === S.ticketId ? ' on' : ''), href: ticketHash(x.id), 'data-test': 'disp-pin-tk', 'data-id': x.id,
+        'aria-current': x.id === S.ticketId ? 'true' : null, dir: 'auto', title: end ? dispText(end) : t('amex_chip') },
+        h('span', { class: 'nm', text: x.name || x.email || x.phone || t('no_name') }), h('span', { class: 'lf', text: dispPinLeft(x) })));
+    });
+    if (rows.length > DISP_PIN_MAX) {
+      const more = h('a', { class: 'disp-pin-tk more', href: listHash('ready'), 'data-test': 'disp-pin-more', text: t('disp_pin_more', { n: rows.length - DISP_PIN_MAX }) });
+      more.addEventListener('click', function () { S.disp = true; });
+      bar.append(more);
+    }
+    return bar;
+  }
+  setInterval(function () { if (document.querySelector('[data-test=disp-pin]')) renderTabs(); }, 60000);   // hours left stay true without a poll
 
   function renderNoBrand() {
     document.body.className = 'view-list';
@@ -8147,6 +8183,190 @@
     return { can: can, start: start, ensurePane: ensurePane, banner: banner, summary: summary, loadBoard: loadBoard, openPane: openPane, loadStatus: loadStatus, tab: function () { return L.tab; } };
   })();
 
+  /**
+   * End-of-day messages to the team (Owner, 2026-12-17). Server: digest.py (another agent's; this is the screen only).
+   * ONE card on the main tab of #/dash, managers + the read-only viewer (GET /api/dash/digest; an agent gets 403 and never sees it):
+   *  - the day + its state: will be built at HH:MM / waiting for the owner / approved by X / what was sent;
+   *  - "אשר ושלח" (confirm dialog first) only when the server says can_approve and the approval is pending;
+   *  - per agent: the WhatsApp text exactly as written (dir by the agent's language, line breaks kept), copy, the send state, and the chats
+   *    behind it, each a link into the ticket; an agent with no text says why;
+   *  - the owner's summary, and ONE visible line (not a tooltip) of what was checked and why chats were dropped.
+   * Wording (DECISIONS 2026-12-04): a label is a claim about the team's work. Never "בלי תשובה"; "open" = the customer's LAST message
+   * is still unanswered, not "nobody answered him". Built once; the board's 30 s refresh repaints it only when the answer changed.
+   */
+  const Digest = (function () {
+    const HE = {
+      title: '📨 הודעות סוף יום לצוות', will_build: 'ההודעות ייבנו היום ב-{t}', building: 'ההודעות של היום נבנות עכשיו', not_built: 'לא נבנו הודעות ליום הזה',
+      no_run_saturday: 'שבת, אין הודעות', no_run_nobody: 'אף נציג לא עבד היום, אין הודעות', no_run: 'אין הודעות ליום הזה',
+      wait_guy: 'ממתין לאישור של גיא', approved: 'אושר ע״י {by} ב-{t}', auto: 'יוצא לבד, בלי אישור', sent_all: 'נשלח', sent_n: 'נשלחו {n} מתוך {m}',
+      approve: 'אשר ושלח', approve_title: 'לשלוח את ההודעות של {d}?', approve_body: '{n} הודעות יוצאות מהמספר של גיא, כל אחת לנציג בפרטי. אחרי האישור הן יוצאות לבד.',
+      approve_fail: 'האישור לא נשמר: {e}', no_msg: 'אין הודעה היום', gate_fail: 'לא נכתבה הודעה, ליהי כותבת בעצמה', guy_me: 'גיא',
+      k_open: 'פתוחה, ההודעה האחרונה בלי מענה', k_closed: 'נסגרה בלי מענה להודעה האחרונה', k_promise: 'הבטחנו לחזור ועוד לא חזרנו',
+      m_personal: 'אישי', m_shared: 'משותף למותג',
+      s_none: 'לא נשלח', s_pending: 'ממתין לשליחה', s_wait: 'ממתין לאישור', s_leased: 'אצל השולח, עוד בלי אישור שיצא', s_delivered: 'נמסר', s_sent: 'נשלח',
+      s_failed: 'השליחה נכשלה', s_no_phone: 'אין טלפון לנציג', s_skipped: 'לא נשלח: כל השיחות נענו בינתיים', rewritten: 'נכתבה מחדש: שיחות שנענו בינתיים יצאו ממנה',
+      guy: 'הסיכום שגיא מקבל', checked: 'נבדקו {n} שיחות, נשארו {f}.', dropped: 'הוצאו:', none_dropped: 'לא הוצאה אף שיחה.',
+      g_answered: 'כבר נענו', g_noneed: 'לא דרשו מענה (כמו ״תודה״)', g_unverif: 'אי אפשר לאמת', g_sendfail: 'ענו, אבל השליחה בוואטסאפ נכשלה',
+      g_bot: 'הבוט מטפל בהן', g_window: 'נכתבו מחוץ לשעות של היום', g_who: 'לא ברור על מי זה', g_other: 'מסיבה אחרת', err: 'לא הצלחתי לטעון: {e}'
+    };
+    const EN = {
+      title: '📨 End-of-day messages to the team', will_build: 'The messages will be built today at {t}', building: 'Today\'s messages are being built now', not_built: 'No messages were built for this day',
+      no_run_saturday: 'Saturday, no messages', no_run_nobody: 'Nobody worked today, no messages', no_run: 'No messages for this day',
+      wait_guy: 'Waiting for Guy\'s approval', approved: 'Approved by {by} at {t}', auto: 'Goes out by itself, no approval', sent_all: 'Sent', sent_n: '{n} of {m} sent',
+      approve: 'Approve and send', approve_title: 'Send the messages of {d}?', approve_body: '{n} messages go out from Guy\'s number, each privately to one agent. After approval they go out by themselves.',
+      approve_fail: 'The approval was not saved: {e}', no_msg: 'No message today', gate_fail: 'No message was written, Lihi writes it herself', guy_me: 'Guy',
+      k_open: 'Open, last message unanswered', k_closed: 'Closed with no reply to the last message', k_promise: 'We promised to get back and haven\'t yet',
+      m_personal: 'personal', m_shared: 'shared by the brand',
+      s_none: 'not sent', s_pending: 'waiting to be sent', s_wait: 'waiting for approval', s_leased: 'with the sender, not confirmed yet', s_delivered: 'delivered', s_sent: 'sent',
+      s_failed: 'sending failed', s_no_phone: 'no phone for this agent', s_skipped: 'not sent: every chat was answered meanwhile', rewritten: 'rewritten: chats answered meanwhile were taken out',
+      guy: 'Guy\'s summary', checked: '{n} chats checked, {f} left.', dropped: 'Dropped:', none_dropped: 'No chat was dropped.',
+      g_answered: 'already answered', g_noneed: 'needed no reply (like "thanks")', g_unverif: 'cannot be verified', g_sendfail: 'answered, but the WhatsApp send failed',
+      g_bot: 'the bot is handling them', g_window: 'written outside today\'s hours', g_who: 'unclear whose', g_other: 'another reason', err: 'Could not load: {e}'
+    };
+    const L = LANG === 'en' ? EN : HE;
+    function f(k, v) { let s = L[k] || k; Object.keys(v || {}).forEach(function (x) { s = s.split('{' + x + '}').join(v[x]); }); return s; }
+    // digest_gates.py / digest.py drop reasons -> one spoken group each; an unknown key is never hidden (counted as "another reason")
+    const GROUP = { answered_in_conversation: 'answered', answered_by_screen_send: 'answered', reply_queued: 'answered', no_reply_needed: 'noneed',
+      closed_in_dondy_unverifiable: 'unverif', snapshot_older_than_close: 'unverif', no_conversation: 'unverif', no_ticket: 'unverif', fetch_failed: 'unverif',
+      build_timeout: 'unverif', no_phone_to_name_it: 'unverif', screen_send_failed: 'sendfail', bot_handling: 'bot', outside_window: 'window',
+      author_not_on_shift: 'who', closer_not_on_shift: 'who', closer_unknown: 'who', nobody_on_shift: 'who', promise_author_unknown: 'who' };
+    const GROUP_ORDER = ['answered', 'noneed', 'unverif', 'sendfail', 'bot', 'window', 'who', 'other'];
+    const st = { el: null, day: '', data: null, sig: '', busy: false, at: 0, err: null, actErr: null };
+    function can() { return !!(S.me && (S.me.can_manage_users || isViewer())); }
+    function hm(ts) { try { return new Date(ts * 1000).toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+    function ilToday() { try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }); } catch (e) { return ''; } }
+    function dayLabel(day) { return /^\d{4}-\d{2}-\d{2}$/.test(day || '') ? day.slice(8) + '/' + day.slice(5, 7) : ''; }
+    function pendingApproval(rec) { return !!(rec && rec.status === 'built' && rec.approval_needed && !rec.approved_by); }
+    function agentMsg(rec, a) { return (rec.messages || []).filter(function (m) { return m.to_kind === 'agent' && m.to_user === a.user; })[0] || null; }
+    function who(rec, u) {
+      if (S.me && S.me.user && u === S.me.user.username) return S.me.user.display_name || u;
+      if (u === 'guy') return L.guy_me;
+      const a = (rec.agents || []).filter(function (x) { return x.user === u; })[0];
+      return a ? a.name : u;
+    }
+    function sendState(rec, a) {
+      const m = agentMsg(rec, a);
+      if (!m) return null;
+      let k = m.state;
+      if (k === 'pending') k = pendingApproval(rec) ? 'wait' : (m.leased_at ? 'leased' : 'pending');
+      return { k: k, m: m };
+    }
+    function stateParts(x) {
+      const rec = x.rec, sch = x.schedule || {}, now = Date.now() / 1000;
+      if (!rec) {
+        if (!sch.run_at) return [{ c: '', t: L.no_run, k: 'no_run' }];
+        if (x.day === ilToday() && now < sch.run_at) return [{ c: '', t: f('will_build', { t: hm(sch.run_at) }), k: 'before' }];
+        if (x.day === ilToday() && now < sch.run_at + 6 * 3600) return [{ c: '', t: L.building, k: 'building' }];
+        return [{ c: '', t: L.not_built, k: 'not_built' }];
+      }
+      if (rec.status !== 'built') return [{ c: '', t: rec.why === 'saturday' ? L.no_run_saturday : rec.why === 'nobody_on_shift' ? L.no_run_nobody : L.no_run, k: 'no_run' }];
+      const out = [];
+      if (pendingApproval(rec)) out.push({ c: 'wait', t: L.wait_guy, k: 'wait' });
+      else if (rec.approved_by) out.push({ c: 'ok', t: f('approved', { by: who(rec, rec.approved_by), t: rec.approved_at ? hm(rec.approved_at) : '' }), k: 'approved' });
+      else out.push({ c: '', t: L.auto, k: 'auto' });
+      const ms = (rec.messages || []).filter(function (m) { return m.to_kind === 'agent'; });
+      const sent = ms.filter(function (m) { return m.state === 'sent' || m.state === 'delivered'; }).length;
+      if (ms.length && sent === ms.length) out.push({ c: 'ok', t: L.sent_all, k: 'sent' });
+      else if (sent) out.push({ c: '', t: f('sent_n', { n: sent, m: ms.length }), k: 'sent_some' });
+      return out;
+    }
+    function droppedLine(rec) {
+      const g = {};
+      Object.keys(rec.dropped || {}).forEach(function (k) { const n = Number(rec.dropped[k]) || 0; if (!n) return; const grp = GROUP[k] || 'other'; g[grp] = (g[grp] || 0) + n; });
+      const parts = GROUP_ORDER.filter(function (k) { return g[k]; }).map(function (k) { return g[k] + ' ' + L['g_' + k]; });
+      const n = typeof rec.candidates === 'number' ? rec.candidates : '—', fd = typeof rec.found === 'number' ? rec.found : '—';
+      return f('checked', { n: n, f: fd }) + ' ' + (parts.length ? L.dropped + ' ' + parts.join(' · ') : L.none_dropped);
+    }
+    function itemRow(it) {
+      const kind = it.kind === 'closed' ? L.k_closed : it.kind === 'promise' ? L.k_promise : L.k_open;
+      return h('li', { class: 'dg-item', 'data-test': 'digest-item', 'data-kind': it.kind, 'data-mode': it.mode, 'data-brand': it.brand },
+        h('a', { class: 'dg-link', href: '#/b/' + encodeURIComponent(it.brand) + '/t/' + encodeURIComponent(it.tid), 'data-test': 'digest-item-link' },
+          h('bdi', { text: it.first || '' }), ' · ', h('bdi', { text: brandName(it.brand) }), ' · ', h('bdi', { dir: 'ltr', class: 't', text: '…' + (it.last4 || '') }),
+          it.at ? [' · ', h('bdi', { dir: 'ltr', class: 't', text: hm(it.at) })] : null, ' · ', h('span', { class: 'dg-kind', text: kind }), ' ',
+          h('span', { class: 'chip ' + (it.mode === 'personal' ? 'dg-personal' : 'outline'), text: it.mode === 'personal' ? L.m_personal : L.m_shared })),
+        it.ask ? h('div', { class: 'dg-ask muted small', dir: 'auto', text: it.ask }) : null);
+    }
+    function agentBlock(rec, a) {
+      const s = sendState(rec, a);
+      const text = s && typeof s.m.text === 'string' ? s.m.text : (a.text || '');
+      const head = h('div', { class: 'dg-agent-head' }, h('b', { class: 'dg-name' }, h('bdi', { text: a.name || a.user })));
+      if (text) {
+        const sk = s ? s.k : 'none';
+        head.append(h('span', { class: 'chip ' + (sk === 'sent' || sk === 'delivered' ? 'ok' : sk === 'failed' || sk === 'no_phone' ? 'bad' : 'outline'), 'data-test': 'digest-send-state', 'data-state': sk, text: L['s_' + sk] || sk }),
+          h('span', { class: 'dg-grow' }),
+          h('button', { type: 'button', class: 'btn small', 'data-test': 'digest-copy', text: t('copy'), onclick: function (e) { copyText(text, e.currentTarget); } }));
+      }
+      const box = h('article', { class: 'dg-agent', 'data-test': 'digest-agent', 'data-user': a.user, 'data-lang': a.lang === 'en' ? 'en' : 'he' }, head);
+      if (text) box.append(h('div', { class: 'dg-bubble', dir: a.lang === 'en' ? 'ltr' : 'rtl', lang: a.lang === 'en' ? 'en' : 'he', 'data-test': 'digest-text', text: text }));
+      else box.append(h('div', { class: 'dg-none muted', 'data-test': 'digest-no-text', text: (a.gate || []).length ? L.gate_fail : L.no_msg }));
+      if (s && s.m.rewritten) box.append(h('div', { class: 'muted small', 'data-test': 'digest-rewritten', text: L.rewritten }));
+      if ((a.items || []).length) box.append(h('ul', { class: 'dg-items', 'data-test': 'digest-items' }, a.items.map(itemRow)));
+      return box;
+    }
+    async function approve(btn) {
+      const rec = st.data && st.data.rec;
+      if (!rec) return;
+      const n = (rec.messages || []).filter(function (m) { return m.to_kind === 'agent'; }).length;
+      const yes = await confirmDlg({ title: f('approve_title', { d: dayLabel(rec.day) }), body: f('approve_body', { n: n }), ok: L.approve });
+      if (!yes) return;
+      btn.disabled = true;
+      const r = await api('/api/dash/digest/approve', { day: rec.day });
+      if (r && r.ok && r.rec) { st.actErr = null; st.data = Object.assign({}, st.data, { rec: r.rec }); st.sig = ''; paint(); load(true); return; }
+      st.actErr = f('approve_fail', { e: (r && (r.msg || r.error)) || '?' });
+      btn.disabled = false;
+      paint();
+    }
+    function paint() {
+      const el = st.el;
+      if (!el) return;
+      clear(el);
+      const x = st.data;
+      el.append(h('div', { class: 'dg-head' }, h('h3', { text: L.title }), x ? h('b', { class: 'dg-day', 'data-test': 'digest-day', text: dayLabel(x.day) }) : null));
+      if (st.err) el.append(h('div', { class: 'err-box', role: 'alert', 'data-test': 'digest-err', text: f('err', { e: st.err }) }));
+      if (!x) { if (!st.err) el.append(h('div', { class: 'skeleton' })); return; }
+      const rec = x.rec;
+      const parts = stateParts(x);
+      const line = h('div', { class: 'dg-state ' + parts[0].c, role: 'status', 'data-test': 'digest-state', 'data-state': parts.map(function (p) { return p.k; }).join(' ') },
+        parts.map(function (p, i) { return [i ? ' · ' : null, h('span', { class: p.c ? 'dg-' + p.c : null, text: p.t })]; }));
+      if (x.can_approve && pendingApproval(rec)) {
+        const b = h('button', { type: 'button', class: 'btn small primary', 'data-test': 'digest-approve', text: L.approve });
+        b.addEventListener('click', function () { approve(b); });
+        line.append(h('span', { class: 'dg-grow' }), b);
+      }
+      el.append(line);
+      if (st.actErr) el.append(h('div', { class: 'dg-err', role: 'alert', 'data-test': 'digest-approve-err', text: st.actErr }));
+      if (!rec || rec.status !== 'built') return;
+      el.append(h('div', { class: 'dg-agents', 'data-test': 'digest-agents' }, (rec.agents || []).map(function (a) { return agentBlock(rec, a); })));
+      if (rec.guy_text) el.append(h('div', { class: 'dg-guy', 'data-test': 'digest-guy' }, h('div', { class: 'muted small', text: L.guy }),
+        h('div', { class: 'dg-guy-text', dir: 'auto', text: rec.guy_text })));
+      el.append(h('div', { class: 'dg-dropped muted small', 'data-test': 'digest-dropped', text: droppedLine(rec) }));
+    }
+    async function load(force) {
+      if (!can() || st.busy) return;
+      if (!force && Date.now() - st.at < 25000) return;
+      st.busy = true; st.at = Date.now();
+      const day = st.day;
+      let r;
+      try { r = await api('/api/dash/digest' + (day ? '?day=' + encodeURIComponent(day) : ''), undefined, 'GET', { quiet: true }); } finally { st.busy = false; }
+      if (day !== st.day) { load(true); return; }          // the manager picked another day meanwhile
+      if (!r || !r.ok) { const e = (r && (r.msg || r.error)) || '?'; if (e !== st.err) { st.err = e; paint(); } return; }
+      const sch = r.schedule || {};
+      const sig = JSON.stringify(r) + '|' + (sch.run_at ? Date.now() / 1000 >= sch.run_at : '');   // the "will be built at" line turns over at run_at
+      if (sig === st.sig && !st.err) return;              // unchanged answer = zero rendering
+      st.err = null; st.sig = sig; st.data = r;
+      paint();
+    }
+    /** ONE element, built once; day = the board's chosen date ('' = today). */
+    function section(day) {
+      if (!st.el) st.el = h('section', { class: 'dash-card dg-card', id: 'dash-digest', 'data-test': 'digest', 'aria-live': 'polite' });
+      day = day || '';
+      if (day !== st.day) { st.day = day; st.data = null; st.sig = ''; st.actErr = null; paint(); load(true); }
+      else { if (!st.el.firstChild) paint(); load(false); }
+      return st.el;
+    }
+    return { can: can, section: section };
+  })();
+
   const Dash = (function () {
     const HE = {
       title: 'לוח מנהלים', day: 'יום', d7: '7 ימים', d30: '30 ימים', updated: 'עודכן', loading: 'טוען…',
@@ -9381,6 +9601,7 @@
       // 3) open now (backlog) live, 4) did every ticket written to before the desk closed get an answer, 5) the brand cards (FRT, awaiting, backlog age).
       p.append(Sla.section());
       if (Quality.can()) p.append(Quality.summary());
+      if (Digest.can()) p.append(Digest.section(st.date || ''));    // the end-of-day messages to the team (Owner, 2026-12-17)
       p.append(liveStrip());
       // MORE ("נתונים נוספים") — moved here, nothing deleted: cancellations, why customers cancel, billing health, sources, KPIs vs the market,
       // work time / activity per agent, the heat map, the pies; then the sales table, the AI notes and the system requests (their own containers).
