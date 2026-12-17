@@ -197,3 +197,125 @@ def test_the_writer_is_told_closed_is_only_the_last_message():
     import digest as D
     assert "For ANY chat, never write that nobody answered" in D.RULES
     assert "אל תקרא לשיחה סגורה 'פתוחה'" in D.GUY_STYLE
+
+
+# ---------------------------------------------------------------- the owner's correction 2026-12-18: language, earned praise, the night shift
+
+def _ts(day, h, m):
+    return G.parse_ts("%sT%02d:%02d:00+02:00" % (day, h, m))
+
+
+class NightLog(Log):
+    """Mark works the day; Cris works 17:48-23:06 (her real 17.12 shift) and leaves a rozela chat (tC, 20:00) open."""
+    def __init__(self, t):
+        super().__init__(t)
+        self.ev = [e for e in self.ev if e["u"] == "mark"] + [
+            {"u": "mark", "k": "send", "b": "rozela", "t": "x%d" % i, "ts": _ts(DAY, 10, i)} for i in range(30)] + [
+            {"u": "cris", "k": "send", "b": "rozela", "t": "c%d" % i, "ts": _ts(DAY, 17, 48) + 600 * i} for i in range(30)] + [
+            {"u": "cris", "k": "open", "b": "rozela", "t": "tC", "ts": _ts(DAY, 20, 5)}] + [
+            {"u": "paula", "k": "send", "b": "rozela", "t": "l%d" % i, "ts": _ts(DAY, 9, i)} for i in range(20)] + [
+            {"u": "paula", "k": "send", "b": "rozela", "t": "n%d" % i, "ts": _ts(DAY, 21, i)} for i in range(6)]
+
+    def events(self, day):
+        return self.ev if day == DAY else []
+
+    def presence(self, day):
+        return {"mark": {int(_ts(DAY, 10, 0) // 60)}, "cris": {int(_ts(DAY, 20, 0) // 60)}, "paula": {int(_ts(DAY, 21, 0) // 60)}} if day == DAY else {}
+
+
+class NightUsers:
+    def all(self):
+        return [{"username": "mark", "display_name": "MARK", "roles": ["agent"], "brands": ["rozela"], "lang": "he"},
+                {"username": "cris", "display_name": "Cris", "roles": ["agent"], "brands": ["rozela"], "lang": "en"},
+                {"username": "paula", "display_name": "Paula", "roles": ["agent"], "brands": ["rozela"], "lang": "he"}]
+
+
+class NightCache(Cache):
+    def cached_rows(self, b):
+        return {"tC": {"id": "tC", "status": "ready", "waiting_since": iso(20, 0)}} if b == "rozela" else {}
+
+
+@pytest.fixture
+def night(tmp_path, monkeypatch):
+    tickets = {("rozela", "tC"): ({"id": "tC", "status": "ready", "channel": "whatsapp", "name": "Rina", "phone": "+972501117777"},
+                                  {"conversation": [{"sig": "c", "who": "customer", "at": iso(20, 0), "text": "איפה ההזמנה שלי?"}]})}
+    monkeypatch.setattr(digest.Builder, "ticket_full", lambda self, b, tid: tickets.get((b, tid), (None, None)))
+    monkeypatch.setattr(digest.Builder, "day_stats", lambda self, b, day: {"serviceHours": {}})
+    seen = []
+
+    def llm(payload):
+        p = json.loads(payload["messages"][0]["content"])
+        if "agents" in p:
+            return {"content": [{"type": "text", "text": json.dumps({"text": "סיכום"})}]}
+        seen.append(p)
+        chats = p["left_with_no_reply"] + [c for s in p["shared_by_the_brand"] for c in s["chats"]]
+        text = "%s, %s" % (p["agent_first_name"], " ".join("%s (…%s) is waiting." % (c["first"], c["last4"]) for c in chats) or "replies today.")
+        return {"content": [{"type": "text", "text": json.dumps({"text": text})}]}
+    app = Flask(__name__)
+    app.extensions["cs"] = {}
+    log = NightLog(_ts(DAY, 17, 6))
+    store = digest.DigestStore(str(tmp_path / "digest.json"))
+    d = {"api_user": lambda: ({"username": "agent-two", "roles": ["admin"]}, None), "json_error": lambda c, h, l=None: (jsonify({"ok": False}), h),
+         "ui_lang": lambda u: "he", "is_manager": lambda u: True, "store": NightUsers(), "quality": None, "log": log, "cache": NightCache(),
+         "engines": {"rozela": "x"}, "llm": llm, "digest": store, "secret": SECRET}
+    digest.register(app, d)
+    return app, store, log, seen
+
+
+def test_the_night_agent_is_not_in_the_day_run_and_mark_gets_english(night):
+    app, store, log, seen = night
+    rec = app.extensions["cs"]["digest"]["build_day"](DAY)
+    assert [a["user"] for a in rec["agents"]] == ["mark", "paula"]            # Cris is told after HER shift, not at 17:05
+    mark = next(p for p in seen if p["agent_first_name"] == "Mark")                        # written in parallel: any order
+    assert rec["agents"][0]["lang"] == "en" and mark["lang"] == "en"                         # screen says he; the owner says English
+
+
+def test_the_evening_run_waits_for_the_shift_to_end_then_lihi_gets_it_in_the_morning(night):
+    app, store, log, seen = night
+    dg = app.extensions["cs"]["digest"]
+    log.t = _ts(DAY, 23, 30)                                                  # Cris's last action 22:38: idle only 52 min
+    assert DAY + "-e" not in dg["due"]()
+    log.t = _ts(DAY, 23, 45)
+    assert DAY + "-e" in dg["due"]()
+    rec = dg["build_day"](DAY + "-e")
+    assert rec["slot"] == "evening" and [a["user"] for a in rec["agents"]] == ["cris"]   # Paula's 6 replies at 21:00 = staying late
+    assert "Rina (…7777)" in rec["agents"][0]["text"]                         # her chat from 20:00, inside her shift
+    assert rec["guy_text"] == ""                                              # Guy: one summary a day, the evening folds into it
+    c = app.test_client()
+    post(c, "/api/digest/approve", {"day": DAY, "by": "guy-chat"})            # a day approval covers its evening run
+    out = post(c, "/api/digest/outbox", {})["messages"]
+    assert [m["to_user"] for m in out if m["id"].startswith(DAY + "-e")] == ["cris"]       # Cris now; Lihi's copy is held
+    assert post(c, "/api/digest/ack", {"id": DAY + "-e:cris", "state": "delivered"})["ok"]
+    log.t = _ts("2026-12-18", 8, 35)
+    out = post(c, "/api/digest/outbox", {})["messages"]
+    assert [m["to_kind"] for m in out if m["id"].startswith(DAY + "-e")] == ["lihi"]
+
+
+def test_nothing_leaves_on_shabbat(night):
+    app, store, log, seen = night
+    dg = app.extensions["cs"]["digest"]
+    dg["build_day"](DAY)
+    post(app.test_client(), "/api/digest/approve", {"day": DAY, "by": "guy-chat"})
+    log.t = _ts("2026-12-18", 17, 0)                                          # Friday 17:00
+    assert dg["release"](DAY) == []
+    log.t = _ts("2026-12-19", 19, 30)                                         # Saturday night
+    assert dg["release"](DAY)
+
+
+def test_an_agent_told_in_the_day_run_gets_no_second_message_at_night(night):
+    app, store, log, seen = night
+    dg = app.extensions["cs"]["digest"]
+    store.mutate(DAY, lambda _o: {"day": DAY, "status": "built", "agents": [{"user": "cris", "text": "Cris, ..."}], "messages": []})
+    log.t = _ts(DAY, 23, 45)
+    rec = dg["build_day"](DAY + "-e")
+    assert rec["status"] == "no_run"
+
+
+def test_a_day_and_its_evening_are_one_approval_day(tmp_path):
+    st = digest.DigestStore(str(tmp_path / "d.json"))
+    for k in ("2026-12-14", "2026-12-14-e", "2026-12-15", "2026-12-15-e"):
+        st.mutate(k, lambda _o, k=k: {"day": k, "status": "built", "approved_by": "guy"})
+    assert digest.approval_needed(st, "2026-12-16") is True                 # 2 days approved, not 4
+    st.mutate("2026-12-16", lambda _o: {"day": "2026-12-16", "status": "built", "approved_by": "guy"})
+    assert digest.approval_needed(st, "2026-12-17") is False
+    assert digest.approval_needed(st, "2026-12-16-e") is True               # its own day does not count for itself

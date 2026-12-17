@@ -286,3 +286,82 @@ def check_text(text, lang, cited, allowed_numbers=()):
         if c.get("last4") and c.get("first") and c["first"] not in t:
             probs.append("missing_name:" + c["last4"])
     return probs
+
+
+# ---------------------------------------------------------------- the owner's correction 2026-12-18 (before the first send)
+# "כל העובדים האלה יודעים רק אנגלית... רק עמית הוא בעברית" · "39 זה גרוע מאוד. תסתכל ביחס לאחרים... אל סתם תיתן מחמאות" ·
+# "תעשה באמת ביקורת אמיתית, תבדוק את כל הנתונים במערכת של המנהלים" · "קריסי עושה משמרת לילה, אז צריך לשלוח לאחרי המשמרות לילה".
+
+HEBREW_AGENTS = frozenset({"amit"})      # the message language is the owner's fact, NOT the screen's UI language (Mark's screen is Hebrew)
+
+
+def msg_lang(user):
+    return "he" if user in HEBREW_AGENTS else "en"
+
+
+EVENING_MIN_SENDS = 5        # replies after the day cutoff that make a shift an evening/night shift
+IDLE_END_S = 3600            # an evening shift has ended once the agent did nothing for an hour
+
+
+def evening_agents(events, cutoff, day_end):
+    """Agents whose shift that day is after the cutoff: >= EVENING_MIN_SENDS replies in [cutoff, day_end) and more than before it."""
+    after, before = {}, {}
+    for e in events:
+        if e.get("k") not in ("send", "resend") or not isinstance(e.get("ts"), (int, float)):
+            continue
+        u = e.get("u")
+        if cutoff <= e["ts"] < day_end:
+            after[u] = after.get(u, 0) + 1
+        elif e["ts"] < cutoff:
+            before[u] = before.get(u, 0) + 1
+    return {u for u, n in after.items() if n >= EVENING_MIN_SENDS and n > before.get(u, 0)}
+
+
+def _med(xs):
+    xs = sorted(x for x in xs if x is not None)
+    if not xs:
+        return None
+    n = len(xs)
+    return xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2.0
+
+
+MIN_ACTIVE_H = 1.0           # a rate is only judged after an hour of real work
+
+
+def team_baseline(rows):
+    """rows: per agent-day metrics (the last days, the whole team). -> medians over the agent-days with an hour of real work."""
+    rs = [r for r in rows if (r.get("active_h") or 0) >= MIN_ACTIVE_H]
+    out = {k: _med([r.get(k) for r in rs]) for k in ("per_hour", "aht_s", "untouched_pct", "sends", "active_h")}
+    out["n"] = len(rs)
+    return out
+
+
+# Thresholds against the team median (measured, not guessed: the build stores every number on the record so they can be re-tuned).
+LOW_RATE, HIGH_RATE = 0.6, 1.25
+RUSH_UNTOUCHED_PP, RUSH_UNTOUCHED_MIN = 15, 60
+RUSH_AHT, RUSH_MIN_HANDLED = 0.5, 15
+Q_LOW, Q_HIGH, Q_MIN_N = 3.5, 4.5, 2
+
+
+def verdicts(m, team):
+    """m: one agent's metrics for the shift; team: team_baseline(). -> (problems, praise). Praise only when EARNED and nothing undercuts it."""
+    probs, good = [], []
+    rate, trate = m.get("per_hour"), (team or {}).get("per_hour")
+    judged = (m.get("active_h") or 0) >= MIN_ACTIVE_H and rate is not None and trate
+    if judged and rate <= LOW_RATE * trate:
+        probs.append("low_output")
+    un, tun = m.get("untouched_pct"), (team or {}).get("untouched_pct")
+    if un is not None and un >= RUSH_UNTOUCHED_MIN and (tun is None or un >= tun + RUSH_UNTOUCHED_PP):
+        probs.append("sends_drafts_unread")
+    aht, taht = m.get("aht_s"), (team or {}).get("aht_s")
+    if aht is not None and taht and (m.get("handled") or 0) >= RUSH_MIN_HANDLED and aht <= RUSH_AHT * taht:
+        probs.append("too_fast_to_read")
+    q, qn = m.get("quality_avg"), m.get("quality_n") or 0
+    if q is not None and qn >= Q_MIN_N and q <= Q_LOW:
+        probs.append("low_quality")
+    if not probs:
+        if judged and rate >= HIGH_RATE * trate:
+            good.append("high_output")
+        if q is not None and qn >= Q_MIN_N and q >= Q_HIGH:
+            good.append("high_quality")
+    return probs, good

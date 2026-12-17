@@ -56,7 +56,7 @@ def test_row_line_top_of_queue_filter_and_ticket_banner(page):
         assert bad not in txt
     # the filter: only the two
     f = pg.locator("[data-test=disp-filter]")
-    assert "(2)" in f.inner_text()
+    assert f.locator(".n").inner_text() == "2"
     f.click()
     pg.wait_for_timeout(300)
     assert pg.locator("#list-pane > a.row").count() == 2

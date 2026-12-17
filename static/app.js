@@ -176,7 +176,7 @@
       rsig_renewal_not_ordered: '״לא הזמנתי״ על חיוב חוזר', rsig_refuses_parcel: 'מסרב לקבל / להחזיר חבילה',
       disp_banner: '⚠️ הלקוח הזכיר הכחשת עסקה / חברת אשראי — יש 72 שעות לזכות, לבטל מנוי או לטפל בלקוח. נשאר: {left} (עד {until})',
       disp_over: '⚠️ הלקוח הזכיר הכחשת עסקה / חברת אשראי — עבר הזמן — לטפל מיד (72 השעות נגמרו ב-{until})',
-      disp_hours: '{n} שעות', disp_lt1: 'פחות משעה', disp_filter: '⚠️ הכחשת עסקה', disp_pin: '⚠️ הכחשות עסקה ({n})', disp_pin_over: 'עבר הזמן', disp_pin_left: '{n} ש׳', disp_pin_lt1: '<שעה', disp_pin_amex: 'אמקס', disp_pin_more: '+{n} עוד', disp_empty: 'אין פניות פתוחות שהוזכרה בהן הכחשת עסקה או חברת האשראי',
+      disp_hours: '{n} שעות', disp_lt1: 'פחות משעה', disp_filter: '⚠️ הכחשות עסקה', disp_filter_on: 'להציג רק פניות שהוזכרה בהן הכחשת עסקה', disp_filter_off: 'לחזור לכל הפניות', disp_empty: 'אין פניות פתוחות שהוזכרה בהן הכחשת עסקה או חברת האשראי',
       afs_title: 'ההודעה ל{name} נשלחה. נשאר לטפל:', afs_open: 'פתח את הפנייה', afs_done: 'טיפלתי', afs_chip: 'נשאר לטפל', afs_cancelled: 'המנוי של {name} בוטל אוטומטית',
       afs_sub_no_email: 'המנוי לא בוטל: לא מזוהה מייל של הזמנה ללקוח, אז אי אפשר למצוא את המנוי. לבקש מהלקוח מספר הזמנה או מייל, לקשר בפאנל ההזמנות ולבטל.',
       afs_sub_unreachable: 'המנוי לא בוטל: לא הצלחנו להתחבר למערכת המנויים. לבטל ידנית.',
@@ -545,7 +545,7 @@
       rsig_renewal_not_ordered: '"did not order" a renewal charge', rsig_refuses_parcel: 'refuses the parcel / the return',
       disp_banner: '⚠️ The customer mentioned a chargeback / the credit card company — 72 hours to refund, cancel the subscription or handle the customer. Left: {left} (until {until})',
       disp_over: '⚠️ The customer mentioned a chargeback / the credit card company — time is up — handle now (the 72 hours ended {until})',
-      disp_hours: '{n} hours', disp_lt1: 'under an hour', disp_filter: '⚠️ Chargeback', disp_pin: '⚠️ Chargebacks ({n})', disp_pin_over: 'time is up', disp_pin_left: '{n}h', disp_pin_lt1: '<1h', disp_pin_amex: 'Amex', disp_pin_more: '+{n} more', disp_empty: 'No open ticket mentions a chargeback or the credit card company',
+      disp_hours: '{n} hours', disp_lt1: 'under an hour', disp_filter: '⚠️ Chargeback', disp_filter_on: 'Show only tickets that mention a chargeback', disp_filter_off: 'Back to all tickets', disp_empty: 'No open ticket mentions a chargeback or the credit card company',
       afs_title: 'Your message to {name} was sent. Still to do:', afs_open: 'Open the ticket', afs_done: 'Done', afs_chip: 'Still to do', afs_cancelled: "{name}'s subscription was cancelled automatically",
       afs_sub_no_email: 'The subscription was NOT cancelled: the customer has no known order email, so the subscription cannot be found. Ask for the order number or email, link it in the orders panel, then cancel.',
       afs_sub_unreachable: 'The subscription was NOT cancelled: the subscriptions system could not be reached. Cancel it manually.',
@@ -1655,43 +1655,27 @@
         t('tab_' + id), n !== '' ? h('span', { class: 'n', text: String(n) }) : null);
       el.append(a);
     });
-    const pin = dispPin(b);
-    if (pin) el.prepend(pin);
+    const fb = dispFilterBtn(b);
+    if (fb) el.prepend(fb);
   }
-  // Owner, 2026-12-18: "בפניות של ההכחשות עסקה לשים אותם בסרגל למעלה כי הם עונים מלמטה" — the agents work the list from the bottom up, so the dispute rows
-  // at the top of the queue are scrolled past. The open dispute tickets (72-hour clock, or Amex + a threat = disputePrio 0-1) are pinned FIRST in the sticky
-  // tabs bar: one red chip per ticket (name · hours left), visible from every tab and while a ticket is open. Same set as the top of the queue, nothing new.
-  function dispPinRows(b) {
-    return ((b && b.tickets) || []).filter(function (x) { return OPEN.indexOf(x.status) >= 0 && disputePrio(x) <= 1 && !Outbox.hidesRow(S.brand, x.id, x); })
-      .sort(function (a, c) { return (dispEnd(a) || Infinity) - (dispEnd(c) || Infinity); });
-  }
-  function dispPinLeft(x) {
-    const end = dispEnd(x);
-    if (!end) return t('disp_pin_amex');
-    const left = end - Date.now();
-    if (left <= 0) return t('disp_pin_over');
-    return left < 3600000 ? t('disp_pin_lt1') : t('disp_pin_left', { n: Math.floor(left / 3600000) });
-  }
-  const DISP_PIN_MAX = 6;
-  function dispPin(b) {
-    const rows = dispPinRows(b);
-    if (!rows.length) return null;
-    const bar = h('span', { class: 'disp-pin', role: 'group', 'data-test': 'disp-pin', 'aria-label': t('disp_pin', { n: rows.length }) },
-      h('span', { class: 'disp-pin-t', text: t('disp_pin', { n: rows.length }) }));
-    rows.slice(0, DISP_PIN_MAX).forEach(function (x) {
-      const end = dispEnd(x), over = !!end && end <= Date.now();
-      bar.append(h('a', { class: 'disp-pin-tk' + (over ? ' over' : '') + (x.id === S.ticketId ? ' on' : ''), href: ticketHash(x.id), 'data-test': 'disp-pin-tk', 'data-id': x.id,
-        'aria-current': x.id === S.ticketId ? 'true' : null, dir: 'auto', title: end ? dispText(end) : t('amex_chip') },
-        h('span', { class: 'nm', text: x.name || x.email || x.phone || t('no_name') }), h('span', { class: 'lf', text: dispPinLeft(x) })));
+  // Owner, 2026-12-18 (Agent Two's ask, his reading): "לשים את זה כאופציה שאפשר לסנן על הפניות של ההכחשות עסקה ... לסנן ואז הם יוכלו ... לענות רק להם".
+  // The agents work the list from the bottom up, so the dispute rows at the top were missed and the filter sat inside the list. The filter (CS request #6,
+  // S.disp = only tickets with the 72-hour dispute clock) is now the FIRST button of the sticky tabs bar, in every tab: on -> the open list holds only those
+  // tickets; off -> back to everything. One place only: the in-list copy is gone.
+  function dispOpenN(b) { return ((b && b.tickets) || []).filter(function (x) { return !!dispAt(x) && !Outbox.hidesRow(S.brand, x.id, x); }).length; }
+  function dispFilterBtn(b) {
+    const n = dispOpenN(b);
+    if (!n && !S.disp) return null;
+    const fb = h('button', { type: 'button', class: 'tab disp-filter' + (S.disp ? ' on' : ''), 'aria-pressed': S.disp ? 'true' : 'false', 'data-test': 'disp-filter',
+      title: S.disp ? t('disp_filter_off') : t('disp_filter_on') }, t('disp_filter'), h('span', { class: 'n', text: String(n) }));
+    fb.addEventListener('click', function () {
+      S.disp = !S.disp;
+      const work = OPEN.indexOf(S.tab) >= 0 || S.tab === 'today';
+      if (S.disp && (!work || S.view === 'ticket')) { go(listHash('ready')); }
+      renderTabs(); renderList(true);
     });
-    if (rows.length > DISP_PIN_MAX) {
-      const more = h('a', { class: 'disp-pin-tk more', href: listHash('ready'), 'data-test': 'disp-pin-more', text: t('disp_pin_more', { n: rows.length - DISP_PIN_MAX }) });
-      more.addEventListener('click', function () { S.disp = true; });
-      bar.append(more);
-    }
-    return bar;
+    return fb;
   }
-  setInterval(function () { if (document.querySelector('[data-test=disp-pin]')) renderTabs(); }, 60000);   // hours left stay true without a poll
 
   function renderNoBrand() {
     document.body.className = 'view-list';
@@ -2025,12 +2009,7 @@
       });
       lp.append(seg);
     }
-    const dispN = (OPEN.indexOf(S.tab) >= 0 || S.tab === 'today') ? (rowsForRaw(S.tab) || []).filter(function (x) { return !!dispAt(x); }).length : 0;
-    if (dispN || S.disp) {   // CS request #6: the dispute filter, shown when the tab holds one (or while it is on)
-      const fb = h('button', { type: 'button', class: 'disp-filter' + (S.disp ? ' on' : ''), 'aria-pressed': S.disp ? 'true' : 'false', 'data-test': 'disp-filter', text: t('disp_filter') + ' (' + dispN + ')' });
-      fb.addEventListener('click', function () { S.disp = !S.disp; renderList(true); });
-      lp.append(fb);
-    }
+    // the dispute filter lives in the tabs bar (dispFilterBtn, 2026-12-18)
     if (!rows.length) {
       if (S.disp) { lp.append(h('div', { class: 'empty', 'data-test': 'disp-empty' }, h('b', { text: t('disp_empty') }))); return; }
       lp.append(h('div', { class: 'empty' }, h('b', { text: t('empty_' + S.tab) }), h('span', { text: t('empty_hint') })));

@@ -51,9 +51,12 @@ import digest_gates as G
 import engine_proxy
 import llm
 import owners
+import quality
 
 MACHINE_PATH_RE = re.compile(r"^/api/digest/(outbox|ack|approve|build|record)$")
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+REC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(-e)?$")     # a record: the day run ("2026-12-17") or that day's evening run ("2026-12-17-e")
+BASELINE_DAYS = 7              # the team median every agent is compared with (the owner 2026-12-18: "תסתכל ביחס לאחרים")
 APPROVAL_DAYS = 3
 MODEL = "claude-opus-5-5"
 FETCH_WORKERS = 4
@@ -149,24 +152,32 @@ STYLE = {
 RULES = (
     "RULES: at most 6 short lines. Start with the agent's first name. No headings, no bullet or numbered list, never a dash of any kind "
     "(em dash, en dash, double hyphen), at most one emoji and only on praise. "
+    "You are a real boss who just read the managers' numbers: short, direct, specific, firm. Lead with the most important problem. "
+    "`problems_in_numbers` are facts measured against the TEAM, say each one plainly with the agent's number next to the team's number: "
+    "low_output = replies per hour far below the team, this is not acceptable; "
+    "sends_drafts_unread = this share of replies went out exactly as the prefilled draft, not a single keystroke, against the team's share: "
+    "that is clicking, not answering, read the customer and fix the draft before sending; "
+    "too_fast_to_read = the median time from opening a chat to sending is too short to have read it, against the team's time; "
+    "low_quality = Lihi's quality check score. Never invent a number, use only `numbers`. "
+    "PRAISE ONLY what is in `good`, with its number. When `good` is empty there is NO praise and NO thanks at all (no 'nice work', no "
+    "'thank you for your effort', no 'great job'). A high number of replies alone is never praise. "
     "Every chat you mention MUST be written exactly as given: the customer's first name, then the last 4 digits in brackets like (…4821). "
     "Mention EVERY chat in `left_with_no_reply` and `promises_not_kept`, and only those. Never invent a chat, a number or a fact. "
     "Say exactly what `what_happened` says and no more: an open chat has the customer's LAST message still waiting; a closed chat was "
     "closed without an answer to the customer's LAST message. For ANY chat, never write that nobody answered the customer, that it has "
     "no answer at all, or that the customer got no answer (earlier messages may have been answered). "
     "Write brand names exactly as given; in Hebrew put a hyphen after a prefix letter before a Latin word (ב-revora, של-selera). "
-    "Scolding (when there are such chats): say plainly what was not done and that it is expected to be handled first thing tomorrow "
-    "morning. Direct, never humiliating, no threats. A chat in `shared_by_the_brand` was opened by nobody: say it is on everyone who "
-    "was on shift in that brand, not on this person alone. "
-    "Praise only from `good` and only with its reason; never praise what is not there. A clean day with nothing good or bad = one short "
-    "line, or return an empty text. "
-    "If the agent has questions they talk to Lihi (the CS manager); you may say so once, naturally, only when there is something to fix. "
+    "Say that the chats are handled first thing at the start of the next shift. A chat in `shared_by_the_brand` was opened by nobody: "
+    "say it is on everyone who was on shift in that brand, not on this person alone. "
+    "Direct, never humiliating, no insults, no threats. Nothing to say (no problem, no chat, nothing in `good`) = return an empty text. "
+    "If the agent has questions they talk to Lihi (the CS manager); you may say so once, only when there is something to fix. "
     "VARY the wording: do not reuse the openings or phrases of `your_last_messages_to_this_person`. "
     "Answer with JSON only: {\"text\": \"...\"}."
 )
 GUY_STYLE = (
     "אתה כותב לגיא, הבעלים, סיכום יומי אחד של צוות השירות, בעברית מדוברת וקצרה. 3 עד 5 שורות, בלי טבלה, בלי כותרות, בלי מקפים ארוכים. "
-    "מי טוב היום, מי חלש, כמה שיחות נשארו בלי מענה להודעה האחרונה לפי מותג, ודבר אחד שדורש ממנו החלטה רק אם יש כזה. רק מהעובדות שקיבלת, בלי להמציא. "
+    "מי חלש ובמה, במספרים מול הצוות (תשובות לשעה, אחוז שנשלח בלי שום עריכה, זמן מפתיחה לשליחה, ציון האיכות), מי באמת טוב, כמה שיחות "
+    "נשארו בלי מענה להודעה האחרונה לפי מותג, ודבר אחד שדורש ממנו החלטה רק אם יש כזה. רק מהעובדות שקיבלת, בלי להמציא, בלי מחמאות סתם. "
     "open = שיחה פתוחה שההודעה האחרונה של הלקוח בה מחכה; closed = שיחה שנסגרה בלי מענה להודעה האחרונה של הלקוח (היא לא פתוחה); "
     "promise = הבטחנו לחזור ועוד לא חזרנו. אל תקרא לשיחה סגורה 'פתוחה'. "
     "ענה ב-JSON בלבד: {\"text\": \"...\"}."
@@ -191,7 +202,7 @@ def write_agent(call, packet, history):
     lang = packet["lang"]
     cited = [{"first": c["first"], "last4": c["last4"]} for k in ("left_with_no_reply", "promises_not_kept") for c in packet[k]]
     cited += [{"first": c["first"], "last4": c["last4"]} for s in packet["shared_by_the_brand"] for c in s["chats"]]
-    allowed = [str(x) for x in re.findall(r"\d{4}", json.dumps(packet.get("good"), ensure_ascii=False))]
+    allowed = [str(x) for x in re.findall(r"\d{4}", json.dumps([packet.get("good"), packet.get("numbers")], ensure_ascii=False))]
     payload = dict(packet, your_last_messages_to_this_person=history)
     problems = []
     for _ in range(2):
@@ -200,8 +211,8 @@ def write_agent(call, packet, history):
         except llm.LLMError as e:
             return "", ["llm:" + e.code]
         text = llm_humanize(text)
-        if not text and not cited:
-            return "", []                     # clean day, the model chose silence
+        if not text and not cited and not packet.get("problems_in_numbers"):
+            return "", []                     # nothing to say, the model chose silence
         problems = G.check_text(text, lang, cited, allowed)
         if not problems:
             return text, []
@@ -220,6 +231,37 @@ def llm_humanize(text):
 
 def il_day(ts):
     return G.il(ts).date().isoformat()
+
+
+def agent_metrics(evts, outcomes, lo, hi, scores):
+    """ONE agent: its sorted activity events, its quality.analyse outcomes, the window, its quality scores -> the managers' numbers
+    (the same functions the board uses: dashboard.intervals / handle_times, quality.analyse 'untouched')."""
+    sends = [e for e in evts if e.get("k") in dashboard.REPLY_KINDS and lo <= e["ts"] < hi]
+    active = sum(e2 - s2 for s2, e2, _ in dashboard.clip(dashboard.intervals(evts), lo, hi))
+    hts = [x for ev, x in dashboard.handle_times(evts) if lo <= ev["ts"] < hi]
+    so = [o for o in outcomes if o["kind"] == "send" and lo <= o["ts"] < hi]
+    return {"sends": len(sends), "active_h": round(active / 3600.0, 1),
+            "per_hour": round(len(sends) / (active / 3600.0), 1) if active >= 1800 else None,
+            "aht_s": dashboard._median(hts), "handled": len(hts),
+            "untouched_pct": round(100.0 * sum(1 for o in so if o["untouched"]) / len(so)) if len(so) >= 10 else None,
+            "quality_avg": round(sum(scores) / len(scores), 1) if scores else None, "quality_n": len(scores)}
+
+
+def numbers_for(m, team):
+    return {"replies_sent": m["sends"], "active_hours": m["active_h"], "replies_per_hour": m["per_hour"],
+            "team_replies_per_hour": team.get("per_hour"), "median_seconds_open_to_send": m["aht_s"],
+            "team_median_seconds_open_to_send": team.get("aht_s"), "pct_sent_without_any_edit": m["untouched_pct"],
+            "team_pct_sent_without_any_edit": team.get("untouched_pct"), "lihi_quality_score_of_5": m["quality_avg"],
+            "quality_checks": m["quality_n"]}
+
+
+def praise_of(good, m, team):
+    out = []
+    if "high_output" in good:
+        out.append({"what": "replies per hour well above the team", "you": m["per_hour"], "team": team.get("per_hour")})
+    if "high_quality" in good:
+        out.append({"what": "Lihi's quality check", "avg_score_of_5": m["quality_avg"], "checks": m["quality_n"]})
+    return out
 
 
 class Builder:
@@ -264,19 +306,72 @@ class Builder:
         return [u for u in self.users.all() if "agent" in (u.get("roles") or []) and not u.get("disabled")
                 and not dashboard.is_test_user(u["username"]) and not owners.is_hidden(u["username"])]
 
-    def build(self, day):
+    def window(self, day, slot, exclude=()):
+        """-> (lo, cutoff, events, shift, writers, m_lo, m_hi) or None. day: the Israel day; slot: day | evening."""
         sch = G.schedule(date.fromisoformat(day))
-        if not sch:
-            return {"day": day, "status": "no_run", "why": "saturday"}
+        users = self.roster()
+        nxt = dashboard.next_day(day)
+        if slot == "day":
+            if not sch:
+                return None
+            lo, cutoff = sch["window_lo"], sch["cutoff"]
+            events = self.log.events(day)
+            shift = G.on_shift(users, events, self.log.presence(day))
+            for a in G.evening_agents(events, cutoff, dashboard.day_start(nxt)):
+                shift.pop(a, None)                       # an evening/night shift gets its message after it ends (the owner 2026-12-18)
+            return lo, cutoff, events, shift, set(shift), dashboard.day_start(day), min(dashboard.day_start(nxt), self.clock())
+        lo = sch["cutoff"] if sch else G._at(date.fromisoformat(day), 16, 30)
+        hi = G._at(date.fromisoformat(nxt), 8, 0)
+        whole = [e for e in self.log.events(day) + self.log.events(nxt) if isinstance(e.get("ts"), (int, float)) and e["ts"] < hi]
+        events = [e for e in whole if e["ts"] >= lo]
+        pres = {}
+        for dd in (day, nxt):
+            for u, mins in self.log.presence(dd).items():
+                pres.setdefault(u, set()).update(m for m in mins if lo <= m * 60 < hi)
+        shift = G.on_shift(users, events, pres)
+        writers = (G.evening_agents(whole, lo, hi) & set(shift)) - set(exclude)     # whole day: staying late is not a night shift
+        last = max((e["ts"] for e in events if e.get("u") in writers), default=lo)
+        return lo, max(lo, min(hi, last) - 30 * 60), events, shift, writers, lo, min(hi, self.clock())
+
+    def baseline(self, day):
+        """The team median of the last BASELINE_DAYS Israel days (every agent-day with an hour of real work)."""
+        rows, roster = [], {u["username"] for u in self.roster()}
+        d0 = date.fromisoformat(day)
+        for i in range(BASELINE_DAYS):
+            dd = (d0 - timedelta(days=i)).isoformat()
+            ev = [e for e in self.log.events(dd) if e.get("u") in roster and isinstance(e.get("ts"), (int, float))]
+            if ev:
+                rows += list(self.metrics_for(ev, dashboard.day_start(dd), dashboard.day_start(dashboard.next_day(dd)),
+                                              {e["u"] for e in ev}, [dd]).values())
+        return G.team_baseline(rows)
+
+    def metrics_for(self, events, lo, hi, agents, qdays):
+        by = {}
+        for e in sorted(events, key=lambda e: e["ts"]):
+            if e.get("u") in agents:
+                by.setdefault(e["u"], []).append(e)
+        outs = quality.analyse(events)
+        scores = {}
+        q = self.d.get("quality")
+        if q is not None:
+            for r in q.ratings(qdays):
+                if isinstance(r.get("score"), (int, float)) and not isinstance(r.get("score"), bool):
+                    scores.setdefault(r.get("agent"), []).append(r["score"])
+        return {a: agent_metrics(by.get(a, []), [o for o in outs if o["u"] == a], lo, hi, scores.get(a, [])) for a in agents}
+
+    def build(self, day, slot="day", exclude=()):
+        rec_key = day if slot == "day" else day + "-e"
         now = self.clock()
+        w = self.window(day, slot, exclude)
+        if w is None:
+            return {"day": rec_key, "slot": slot, "status": "no_run", "why": "saturday"}
+        lo, cutoff, events, shift, writers, m_lo, m_hi = w
         deadline = now + BUILD_BUDGET_S
         users = self.roster()
         names = {u["username"]: u.get("display_name") or u["username"] for u in users}
-        langs = {u["username"]: ("en" if u.get("lang") == "en" else "he") for u in users}
-        events = self.log.events(day)
-        shift = G.on_shift(users, events, self.log.presence(day))
-        if not shift:
-            return {"day": day, "status": "no_run", "why": "nobody_on_shift", "built_at": now}
+        langs = {u["username"]: G.msg_lang(u["username"]) for u in users}
+        if not writers:
+            return {"day": rec_key, "slot": slot, "status": "no_run", "why": "nobody_on_shift", "built_at": now}
         brands = sorted({b for bs in shift.values() for b in bs} & set(self.engines))
         # ---- candidates
         cands = {}          # (brand, tid) -> source
@@ -297,7 +392,7 @@ class Builder:
                     continue
                 if r.get("status") in G.OPEN_ST:
                     w = G.parse_ts(r.get("waiting_since"))
-                    if w is not None and sch["window_lo"] <= w < sch["cutoff"]:
+                    if w is not None and lo <= w < cutoff:
                         cands.setdefault((b, r["id"]), "open")
         for e in events:
             if e.get("k") == "close" and e.get("b") in brands and isinstance(e.get("t"), str):
@@ -317,7 +412,7 @@ class Builder:
             t, ex = self.ticket_full(*key)
             if t is None:
                 return key, is_promise, None, None, "fetch_failed"
-            item, why = (G.verify_promise(t, ex, now) if is_promise else G.verify(t, ex, sch["window_lo"], sch["cutoff"], now))
+            item, why = (G.verify_promise(t, ex, now) if is_promise else G.verify(t, ex, lo, cutoff, now))
             return key, is_promise, t, item, why
 
         jobs = [(k, False) for k in cands] + [(k, True) for k in promise]
@@ -337,24 +432,29 @@ class Builder:
         if any(not f["last4"] for f in found):            # an email with no phone cannot be named safely: counted, not cited
             dropped["no_phone_to_name_it"] = sum(1 for f in found if not f["last4"])
         found = [f for f in found if f["last4"]]
-        # ---- praise facts (only what the logs prove)
-        good = self._good(day, events, shift)
+        # ---- the managers' numbers against the team (the owner 2026-12-18: "תבדוק את כל הנתונים במערכת של המנהלים")
+        team = self.baseline(day)
+        qdays = [day] if slot == "day" else [day, dashboard.next_day(day)]
+        mets = self.metrics_for(events, m_lo, m_hi, writers, qdays)
         # ---- packets
         agents = []
-        for a in sorted(shift):
+        for a in sorted(writers):
+            m = mets[a]
+            probs, good = G.verdicts(m, team)
             mine = [f for f in found if f["mode"] == "personal" and a in f["agents"]]
             shared = {}
             for f in found:
                 if f["mode"] == "shared" and a in f["agents"]:
                     shared.setdefault(f["brand"], []).append(f)
-            packet = {"lang": langs.get(a, "he"), "agent_first_name": first_name(names.get(a)), "day": day,
+            packet = {"lang": langs.get(a, "en"), "agent_first_name": first_name(names.get(a)).capitalize() if langs.get(a) == "en" else first_name(names.get(a)),
+                      "day": day, "shift": slot, "numbers": numbers_for(m, team), "problems_in_numbers": probs,
                       "left_with_no_reply": [self._cite(f) for f in mine if f["kind"] in ("open", "closed")],
                       "promises_not_kept": [self._cite(f) for f in mine if f["kind"] == "promise"],
                       "shared_by_the_brand": [{"brand": b, "chats": [self._cite(f) for f in fs]} for b, fs in sorted(shared.items())],
-                      "good": good.get(a, [])}
-            agents.append({"user": a, "name": names.get(a, a), "lang": packet["lang"], "packet": packet,
+                      "good": praise_of(good, m, team)}
+            agents.append({"user": a, "name": names.get(a, a), "lang": packet["lang"], "packet": packet, "metrics": m, "verdicts": probs, "praise": good,
                            "items": [dict(f) for f in mine] + [dict(f) for fs in shared.values() for f in fs]})
-        return {"day": day, "status": "built", "built_at": now, "cutoff": sch["cutoff"], "window_lo": sch["window_lo"],
+        return {"day": rec_key, "base_day": day, "slot": slot, "team": team, "status": "built", "built_at": now, "cutoff": cutoff, "window_lo": lo,
                 "shift": {a: sorted(bs) for a, bs in shift.items()}, "agents": agents, "dropped": dropped, "daystats": ds_note,
                 "candidates": len(jobs), "found": len(found)}
 
@@ -370,25 +470,6 @@ class Builder:
         return {"first": f["first"], "last4": f["last4"], "brand": f["brand"], "customer_wrote_at": G.il(f["at"]).strftime("%H:%M"),
                 "what_they_asked": f["ask"], "what_happened": {"open": "still open, no reply", "closed": "closed with no reply to this message",
                                                                "promise": "we promised to check and get back, nothing since"}[f["kind"]]}
-
-    def _good(self, day, events, shift):
-        out = {}
-        sends = {}
-        for e in events:
-            if e.get("k") in ("send", "resend") and e.get("u") in shift:
-                sends[e["u"]] = sends.get(e["u"], 0) + 1
-        for a, n in sends.items():
-            if n >= 20:
-                out.setdefault(a, []).append({"what": "replies sent today", "n": n})
-        q = self.d.get("quality")
-        if q is not None:
-            per = {}
-            for r in q.ratings([day]):
-                per.setdefault(r.get("agent"), []).append(r.get("score") or 0)
-            for a, xs in per.items():
-                if a in shift and xs and sum(xs) / len(xs) >= 4.5:
-                    out.setdefault(a, []).append({"what": "Lihi's daily quality check", "avg_score_of_5": round(sum(xs) / len(xs), 1), "n": len(xs)})
-        return out
 
 
 # ---------------------------------------------------------------- record helpers
@@ -413,15 +494,33 @@ def lihi_text_of(rec):
     sent = [a for a in rec.get("agents") or [] if a.get("text")]
     if not sent:
         return ""
-    head = "ליהי, ההודעות של סוף היום יצאו עכשיו לצוות, מהמספר שלי, לכל אחד בפרטי. אם מישהו שואל או עונה, את מטפלת. הנה מה שכל אחד קיבל:"
+    if rec.get("slot") == "evening":
+        head = "ליהי, אחרי משמרת הערב/לילה יצאה ממני הודעה בפרטי. אם מישהו שואל או עונה, את מטפלת. הנה מה שנשלח:"
+    else:
+        head = "ליהי, ההודעות של סוף היום יצאו עכשיו לצוות, מהמספר שלי, לכל אחד בפרטי. אם מישהו שואל או עונה, את מטפלת. הנה מה שכל אחד קיבל:"
     body = "\n\n".join("%s:\n%s" % (a["name"], a["text"]) for a in sent)
     return head + "\n\n" + body
 
 
+def shabbat_hold(ts):
+    """Nothing leaves from Friday 16:00 to Saturday 19:00 Israel time (held, sent after)."""
+    t = G.il(ts)
+    return (t.weekday() == 4 and t.hour >= 16) or (t.weekday() == 5 and t.hour < 19)
+
+
+def lihi_not_before(rec, t):
+    """Lihi's copy of an evening run waits for her morning (08:30 Israel), never in the night."""
+    if rec.get("slot") != "evening":
+        return None
+    d = G.il(t)
+    morning = G._at(d.date(), 8, 30)
+    return morning if t < morning else (None if d.hour < 22 else G._at((d + timedelta(days=1)).date(), 8, 30))
+
+
 def approval_needed(store, day, n=APPROVAL_DAYS):
     """The first n days that were ever APPROVED need Guy; from then on a day goes out by itself."""
-    approved = [r for r in store.recent(30) if isinstance(r, dict) and r.get("approved_by") and r.get("day") != day]
-    return len(approved) < n
+    approved = {str(r.get("day"))[:10] for r in store.recent(60) if isinstance(r, dict) and r.get("approved_by")} - {str(day)[:10]}
+    return len(approved) < n                                   # DAYS: a day and its evening run are one approval day
 
 
 # ---------------------------------------------------------------- Flask
@@ -440,7 +539,7 @@ def register(app, d):
     def history(user, day):
         out = []
         for r in ds.recent(HISTORY_DAYS + 1):
-            if r.get("day") == day:
+            if r.get("day") == day or r.get("day") == str(day) + "-e" or str(r.get("day")) == str(day).replace("-e", ""):
                 continue
             for a in r.get("agents") or []:
                 if a.get("user") == user and a.get("text"):
@@ -455,9 +554,17 @@ def register(app, d):
             res = {u: (t, p) for u, t, p in ex.map(one, rec["agents"])}
         for a in rec["agents"]:
             a["text"], a["gate"] = res[a["user"]]
+        if rec.get("slot") == "evening":
+            rec["guy_text"] = ""                           # the owner gets ONE summary a day: the evening is folded into the next day's
+            return rec
         try:
-            facts = {"agents": [{"name": a["name"], "personal": sum(1 for i in a["items"] if i["mode"] == "personal"),
-                                 "shared": sum(1 for i in a["items"] if i["mode"] == "shared"), "good": a["packet"]["good"],
+            prev = ds.get(dashboard.prev_day(rec.get("base_day") or rec["day"]) + "-e") or {}
+            facts = {"team_median": rec.get("team"),
+                     "last_evening_shift": [{"name": a["name"], "numbers": a["packet"].get("numbers"), "problems": a.get("verdicts"),
+                                             "chats_left": len(a["items"])} for a in prev.get("agents") or []],
+                     "agents": [{"name": a["name"], "numbers": a["packet"].get("numbers"), "problems": a.get("verdicts"),
+                                 "earned_praise": a.get("praise"), "personal": sum(1 for i in a["items"] if i["mode"] == "personal"),
+                                 "shared": sum(1 for i in a["items"] if i["mode"] == "shared"),
                                  "open": sum(1 for i in a["items"] if i["kind"] == "open"),
                                  "closed": sum(1 for i in a["items"] if i["kind"] == "closed"),
                                  "promise": sum(1 for i in a["items"] if i["kind"] == "promise"),
@@ -473,13 +580,15 @@ def register(app, d):
         return rec
 
     def build_day(day, force=False):
+        """day: a record key, "YYYY-MM-DD" (the day run) or "YYYY-MM-DD-e" (that day's evening/night run)."""
         with building:
             cur = ds.get(day)
             if cur and not force:
                 return cur
             if cur and any(m.get("state") != "pending" for m in cur.get("messages") or []):
                 return cur                                   # something already left: never rebuilt
-            rec = builder.build(day)
+            told = [a["user"] for a in ((ds.get(day[:10]) or {}).get("agents") or []) if a.get("text")] if day.endswith("-e") else []
+            rec = builder.build(day[:10], "evening" if day.endswith("-e") else "day", told)      # never two messages for one shift
             if rec.get("status") == "built":
                 rec = write_all(rec)
                 rec["approval_needed"] = approval_needed(ds, day)
@@ -487,14 +596,33 @@ def register(app, d):
                 rec["messages"] = messages_of(rec, rec.get("guy_text"), "")
             return ds.mutate(day, lambda _old: rec)
 
-    def due():
-        """The scheduler: today's run time has passed, nothing built yet."""
+    def due(evening=True):
+        """The scheduler -> the record keys to build now: today's day run once its time has passed; an evening run once every evening
+        agent of that evening has been idle for an hour (or at 08:00 the next morning at the latest)."""
         t = now()
+        out = []
         day = il_day(t)
         sch = G.schedule(date.fromisoformat(day))
-        if not sch or t < sch["run_at"] or t > sch["run_at"] + 6 * 3600 or ds.get(day):
-            return None
-        return day
+        if sch and sch["run_at"] <= t <= sch["run_at"] + 6 * 3600 and not ds.get(day):
+            out.append(day)
+        if evening:
+            for dd in (dashboard.prev_day(day), day):
+                if ds.get(dd + "-e"):
+                    continue
+                s2 = G.schedule(date.fromisoformat(dd))
+                lo = s2["cutoff"] if s2 else G._at(date.fromisoformat(dd), 16, 30)
+                hi = G._at(date.fromisoformat(dashboard.next_day(dd)), 8, 0)
+                if t < lo + 1800 or t > hi + 6 * 3600:
+                    continue
+                ev = [e for e in builder.log.events(dd) + builder.log.events(dashboard.next_day(dd))
+                      if isinstance(e.get("ts"), (int, float)) and e["ts"] < hi]
+                who = G.evening_agents(ev, lo, hi)
+                if not who:
+                    continue
+                last = max(e["ts"] for e in ev if e.get("u") in who and e["ts"] >= lo)
+                if t >= hi or t - last >= G.IDLE_END_S:
+                    out.append(dd + "-e")
+        return out
 
     # ---- release (machine): re-verify every cited chat right before it leaves
     def recheck(rec, a, t):
@@ -527,6 +655,8 @@ def register(app, d):
             if not rec or rec.get("status") != "built" or (rec.get("approval_needed") and not rec.get("approved_by")):
                 return []
             t = now()
+            if shabbat_hold(t):
+                return []
             rewritten = False
             for a in rec["agents"]:
                 m = next((m for m in rec["messages"] if m["id"] == "%s:%s" % (day, a["user"])), None)
@@ -545,9 +675,12 @@ def register(app, d):
             if not any(m["to_kind"] == "lihi" for m in rec["messages"]):
                 lt = lihi_text_of(rec)
                 if lt:
-                    rec["messages"].append({"id": "%s:lihi" % day, "to_kind": "lihi", "to_user": "lihi", "text": lt, "state": "pending"})
+                    rec["messages"].append({"id": "%s:lihi" % day, "to_kind": "lihi", "to_user": "lihi", "text": lt, "state": "pending",
+                                            "not_before": lihi_not_before(rec, t)})
             out = []
             for m in rec["messages"]:
+                if m.get("not_before") and t < m["not_before"]:
+                    continue
                 if m["state"] == "pending" and not m.get("leased_at"):
                     m["leased_at"] = t
                     out.append(dict(m))
@@ -564,6 +697,9 @@ def register(app, d):
 
     def day_arg(v):
         return v if isinstance(v, str) and DAY_RE.match(v) else None
+
+    def rec_arg(v):
+        return v if isinstance(v, str) and REC_RE.match(v) else None
 
     def public(rec):
         return rec
@@ -583,17 +719,22 @@ def register(app, d):
         day = day_arg(request.args.get("day")) or il_day(now())
         rec = ds.get(day)
         can_approve = owners.is_hidden(u["username"]) or "admin" in u.get("roles", [])
-        return no_store(jsonify({"ok": True, "day": day, "rec": public(rec), "can_approve": can_approve,
+        return no_store(jsonify({"ok": True, "day": day, "rec": public(rec), "evening": public(ds.get(day + "-e")), "can_approve": can_approve,
                                  "schedule": {k: v for k, v in (G.schedule(date.fromisoformat(day)) or {}).items()}}))
 
     def approve(day, by):
+        """A day key approves the day run AND its evening run (whatever is built and waiting); a '-e' key approves only the evening."""
         def m(rec):
             if not rec or rec.get("status") != "built":
                 return None
             if not rec.get("approved_by"):
                 rec["approved_by"], rec["approved_at"] = by, now()
             return rec
-        return ds.mutate(day, m)
+        first = ds.mutate(day, m)
+        if not day.endswith("-e"):
+            ev = ds.mutate(day + "-e", m)
+            return first or ev
+        return first
 
     @app.post("/api/dash/digest/approve")
     def dash_digest_approve():
@@ -602,7 +743,7 @@ def register(app, d):
             return err
         if not (owners.is_hidden(u["username"]) or "admin" in u.get("roles", [])):
             return d["json_error"]("forbidden_role", 403, d["ui_lang"](u))
-        day = day_arg((request.get_json(silent=True) or {}).get("day"))
+        day = rec_arg((request.get_json(silent=True) or {}).get("day"))
         if not day:
             return d["json_error"]("bad_request", 400, d["ui_lang"](u))
         rec = approve(day, u["username"])
@@ -616,8 +757,8 @@ def register(app, d):
         if "admin" not in u.get("roles", []):
             return d["json_error"]("forbidden_role", 403, d["ui_lang"](u))
         body = request.get_json(silent=True) or {}
-        day = day_arg(body.get("day"))
-        if not day or day > il_day(now()):
+        day = rec_arg(body.get("day"))
+        if not day or day[:10] > il_day(now()):
             return d["json_error"]("bad_request", 400, d["ui_lang"](u))
         threading.Thread(target=build_day, args=(day, bool(body.get("force"))), daemon=True).start()
         return no_store(jsonify({"ok": True, "started": day}))
@@ -627,8 +768,11 @@ def register(app, d):
     def m_outbox():
         if not machine_ok():
             return deny()
-        day = day_arg((request.get_json(silent=True) or {}).get("day")) or il_day(now())
-        return no_store(jsonify({"ok": True, "day": day, "messages": release(day)}))
+        today = il_day(now())
+        out = []
+        for key in (dashboard.prev_day(today) + "-e", dashboard.prev_day(today), today, today + "-e"):
+            out += release(key)
+        return no_store(jsonify({"ok": True, "day": today, "messages": out}))
 
     @app.post("/api/digest/ack")
     def m_ack():
@@ -636,7 +780,8 @@ def register(app, d):
             return deny()
         body = request.get_json(silent=True) or {}
         mid, st = body.get("id"), body.get("state")
-        if not isinstance(mid, str) or st not in STATES_FINAL or not DAY_RE.match(mid[:10]):
+        key = mid.rsplit(":", 1)[0] if isinstance(mid, str) and ":" in mid else ""
+        if not isinstance(mid, str) or st not in STATES_FINAL or not REC_RE.match(key):
             return jsonify({"ok": False, "error": "bad_request"}), 400
 
         def m(rec):
@@ -648,7 +793,7 @@ def register(app, d):
                     x["proof"] = str(body.get("proof") or "")[:300]
                     return rec
             return None
-        rec = ds.mutate(mid[:10], m)
+        rec = ds.mutate(key, m)
         return jsonify({"ok": rec is not None})
 
     @app.post("/api/digest/approve")
@@ -656,7 +801,7 @@ def register(app, d):
         if not machine_ok():
             return deny()
         body = request.get_json(silent=True) or {}
-        day, by = day_arg(body.get("day")), str(body.get("by") or "")
+        day, by = rec_arg(body.get("day")), str(body.get("by") or "")
         if not day or not re.match(r"^[a-z][a-z0-9-]{1,30}$", by):
             return jsonify({"ok": False, "error": "bad_request"}), 400
         rec = approve(day, by)
@@ -667,7 +812,7 @@ def register(app, d):
         """Read-only: the day's record (what the card shows), for the operator to put in front of Guy."""
         if not machine_ok():
             return deny()
-        day = day_arg((request.get_json(silent=True) or {}).get("day")) or il_day(now())
+        day = rec_arg((request.get_json(silent=True) or {}).get("day")) or il_day(now())
         return no_store(jsonify({"ok": True, "day": day, "rec": ds.get(day)}))
 
     @app.post("/api/digest/build")
@@ -675,8 +820,8 @@ def register(app, d):
         if not machine_ok():
             return deny()
         body = request.get_json(silent=True) or {}
-        day = day_arg(body.get("day"))
-        if not day or day > il_day(now()):
+        day = rec_arg(body.get("day"))
+        if not day or day[:10] > il_day(now()):
             return jsonify({"ok": False, "error": "bad_request"}), 400
         threading.Thread(target=build_day, args=(day, bool(body.get("force"))), daemon=True).start()
         return jsonify({"ok": True, "started": day})
@@ -684,12 +829,13 @@ def register(app, d):
     app.extensions["cs"]["digest"] = {"build_day": build_day, "release": release, "due": due, "store": ds}
     if d.get("start_thread"):
         def loop():
+            n = 0
             while True:
                 time.sleep(60)
+                n += 1
                 try:
-                    day = due()
-                    if day:
-                        build_day(day)
+                    for key in due(evening=(n % 5 == 0)):      # the evening check reads two days of activity: every 5 min
+                        build_day(key)
                 except Exception:                     # noqa: BLE001 — a failed build must never take the screen down
                     app.logger.exception("digest build failed")
         threading.Thread(target=loop, name="cs-digest", daemon=True).start()

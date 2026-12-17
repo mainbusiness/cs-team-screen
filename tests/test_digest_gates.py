@@ -214,3 +214,59 @@ def test_text_gate_language_by_desk():
 
 def test_last4():
     assert G.last4("+972-50-123-4821") == "4821" and G.last4("") == "" and G.last4("12") == ""
+
+
+# ---------------------------------------------------------------- the owner's correction 2026-12-18 (failing cases first)
+
+def test_message_language_is_guys_fact_not_the_screen_ui_language():
+    """Mark's SCREEN is Hebrew, he reads only English (Guy: 'רק עמית הוא בעברית')."""
+    assert G.msg_lang("mark") == "en" and G.msg_lang("paula") == "en" and G.msg_lang("cris") == "en"
+    assert G.msg_lang("amit") == "he"
+
+
+TEAM = {"per_hour": 22.0, "aht_s": 40.0, "untouched_pct": 55, "sends": 150, "active_h": 7.0}
+
+
+def test_39_replies_is_not_praise_it_is_low_output():
+    """17.12 live: Amit got 'יפה מאוד 👏' for 39 replies while the team median is ~22/h."""
+    probs, good = G.verdicts({"sends": 39, "active_h": 3.8, "per_hour": 10.3}, TEAM)
+    assert probs == ["low_output"] and good == []
+
+
+def test_high_volume_of_untouched_drafts_is_clicking_not_praise():
+    """the owner's suspicion about 423 replies: when the numbers show the drafts went out unread, it is a problem, never praise."""
+    probs, good = G.verdicts({"sends": 423, "active_h": 8, "per_hour": 53, "untouched_pct": 92, "aht_s": 9, "handled": 380}, TEAM)
+    assert "sends_drafts_unread" in probs and "too_fast_to_read" in probs and good == []
+
+
+def test_high_volume_that_was_read_and_edited_is_earned_praise():
+    probs, good = G.verdicts({"sends": 300, "active_h": 8, "per_hour": 37.5, "untouched_pct": 40, "aht_s": 35, "handled": 250}, TEAM)
+    assert probs == [] and good == ["high_output"]
+
+
+def test_average_work_gets_no_praise_at_all():
+    assert G.verdicts({"sends": 150, "active_h": 7, "per_hour": 21.4, "untouched_pct": 50, "aht_s": 42, "handled": 140}, TEAM) == ([], [])
+
+
+def test_low_quality_score_blocks_praise():
+    probs, good = G.verdicts({"active_h": 8, "per_hour": 40, "quality_avg": 3.0, "quality_n": 3}, TEAM)
+    assert probs == ["low_quality"] and good == []
+
+
+def test_a_short_shift_is_not_judged_on_rate():
+    assert G.verdicts({"sends": 3, "active_h": 0.4, "per_hour": None}, TEAM) == ([], [])
+
+
+def _ev(u, h, m, k="send", day="2026-12-17"):
+    return {"u": u, "k": k, "ts": G.parse_ts("%sT%02d:%02d:00+02:00" % (day, h, m))}
+
+
+def test_cris_night_shift_is_an_evening_shift_and_lihi_staying_late_is_not():
+    cut, end = G.parse_ts("2026-12-17T16:30:00+02:00"), G.parse_ts("2026-12-18T00:00:00+02:00")
+    ev = [_ev("cris", 17, 48 + i) for i in range(10)] + [_ev("agent-two", 9, i) for i in range(20)] + [_ev("agent-two", 21, i) for i in range(6)]
+    assert G.evening_agents(ev, cut, end) == {"cris"}
+
+
+def test_team_baseline_ignores_agent_days_under_an_hour():
+    b = G.team_baseline([{"active_h": 8, "per_hour": 20}, {"active_h": 6, "per_hour": 30}, {"active_h": 0.3, "per_hour": 200}])
+    assert b["per_hour"] == 25 and b["n"] == 2
