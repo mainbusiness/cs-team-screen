@@ -121,7 +121,8 @@ def test_nothing_ever_goes_to_an_agent_only_lihi_gets_the_drafts_next_morning(en
     out = post(c, "/api/digest/outbox", {})["messages"]
     assert sorted(m["to_kind"] for m in out) == ["guy", "lihi"]                                            # never an agent
     lihi = next(m["text"] for m in out if m["to_kind"] == "lihi")
-    assert lihi.startswith("ליהי") and "Dana (…4821)" in lihi and "מיכל (…3302)" in lihi and "\nLyra:\n" in lihi
+    assert lihi.startswith("ליהי") and "\nMark: שיחה פתוחה מחכה" in lihi and "שיחה נסגרה בלי מענה" in lihi and "\nLyra: " in lihi
+    assert len(lihi.split()) < 80 and "4821" not in lihi                                                   # short; the chats are on the card
     assert "*" not in lihi and "בוקר טוב" not in lihi                                                      # the owner 2026-12-04: no bold, no polite opener
     assert post(c, "/api/digest/outbox", {})["messages"] == []                                             # handed out once
     for m in out:
@@ -136,7 +137,8 @@ def test_a_chat_answered_before_the_morning_is_removed_from_lihis_drafts(env):
     tickets[("rozela", "tA")][1]["conversation"].append({"sig": "z", "who": "us", "at": iso(17, 20), "text": "מחר"})   # mark answered at 17:20
     dg["log"].t = MORNING
     out = post(app.test_client(), "/api/digest/outbox", {})["messages"]
-    assert "4821" not in next(m["text"] for m in out if m["to_kind"] == "lihi")
+    assert "Mark: אין מה להעיר" in next(m["text"] for m in out if m["to_kind"] == "lihi")
+    assert "4821" not in store.get(DAY)["agents"][0]["text"] + "".join(a["text"] for a in store.get(DAY)["agents"])
 
 
 def test_fridays_package_goes_on_sunday_morning(env):
@@ -295,7 +297,8 @@ def test_the_evening_run_waits_for_the_shift_to_end_and_rides_in_the_morning_pac
     log.t = _ts("2026-12-18", 9, 0)
     out = post(c, "/api/digest/outbox", {})["messages"]
     lihi = next(m["text"] for m in out if m["to_kind"] == "lihi")
-    assert "Cris (ערב):" in lihi and "Rina (…7777)" in lihi and "\nMark:\n" in lihi
+    assert any(l.startswith("Cris (ערב): ") and "שיחה פתוחה מחכה" in l for l in lihi.splitlines()) and "?" not in lihi and "\nMark: " in lihi
+    assert "Rina (…7777)" in store.get(DAY + "-e")["agents"][0]["text"]                                   # the full draft is on the card
     assert not any(m["to_kind"] == "agent" for m in out)
 
 
@@ -326,3 +329,11 @@ def test_a_day_and_its_evening_are_one_approval_day(tmp_path):
     st.mutate("2026-12-16", lambda _o: {"day": "2026-12-16", "status": "built", "approved_by": "guy"})
     assert digest.approval_needed(st, "2026-12-17", 3) is False
     assert digest.approval_needed(st, "2026-12-16-e", 3) is True               # its own day does not count for itself
+
+
+def test_lihis_line_is_built_from_the_numbers_not_written():
+    import digest as D
+    a = {"verdicts": ["low_output", "sends_drafts_unread"], "praise": [], "metrics": {"per_hour": 27.1, "untouched_pct": 84},
+         "items": [{"kind": "closed"}, {"kind": "closed"}, {"kind": "open"}]}
+    line = D.agent_line(a, {"per_hour": 68.2, "untouched_pct": 68})
+    assert line == "קצב 27.1 לשעה מול 68.2 בצוות; 84% נשלחו בלי שום עריכה מול 68% בצוות; 2 שיחות נסגרו בלי מענה להודעה האחרונה; שיחה פתוחה מחכה"

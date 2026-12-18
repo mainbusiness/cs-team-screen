@@ -503,17 +503,53 @@ def morning_after(day):
     return G._at(d, *MORNING)
 
 
+def _n(x):
+    return ("%g" % round(x, 1)) if isinstance(x, (int, float)) else "?"
+
+
+def _vs(fmt, mine, team, unit=""):
+    """'<mine> ... מול <team> בצוות' — the comparison is dropped, never printed as '?', when the team number is missing."""
+    s = fmt % _n(mine)
+    return s + (" מול %s%s בצוות" % (_n(team), unit) if isinstance(team, (int, float)) else "")
+
+
+def agent_line(a, team):
+    """ONE short line per agent for Lihi's message, built in code from the verdicts and the verified chats (no model: nothing invented)."""
+    m, t, parts = a.get("metrics") or {}, team or {}, []
+    for v in a.get("verdicts") or []:
+        if v == "low_output":
+            parts.append(_vs("קצב %s לשעה", m.get("per_hour"), t.get("per_hour")))
+        elif v == "sends_drafts_unread":
+            parts.append(_vs("%s%% נשלחו בלי שום עריכה", m.get("untouched_pct"), t.get("untouched_pct"), "%"))
+        elif v == "too_fast_to_read":
+            parts.append(_vs("%s שניות מפתיחה לשליחה", m.get("aht_s"), t.get("aht_s")))
+        elif v == "low_quality":
+            parts.append("ציון איכות %s" % _n(m.get("quality_avg")))
+    its = a.get("items") or []
+    for kind, one, many in (("closed", "שיחה נסגרה בלי מענה להודעה האחרונה", "שיחות נסגרו בלי מענה להודעה האחרונה"),
+                            ("open", "שיחה פתוחה מחכה", "שיחות פתוחות מחכות"), ("promise", "הבטחה שלא קוימה", "הבטחות שלא קוימו")):
+        k = sum(1 for i in its if i.get("kind") == kind)
+        if k:
+            parts.append(one if k == 1 else "%d %s" % (k, many))
+    if "high_output" in (a.get("praise") or []):
+        parts.append(_vs("קצב גבוה, %s לשעה", m.get("per_hour"), t.get("per_hour")))
+    return "; ".join(parts) or "אין מה להעיר"
+
+
 def lihi_text_of(rec, ev=None):
-    """ONE message to Lihi: every agent's draft of the day and of that night's evening shift. She decides what is sent."""
+    """ONE SHORT message to Lihi (the owner 2026-12-04: an outgoing message reads like a person typing; no bold, no greeting): a line per agent,
+    and where the full drafts are (the board card, with a copy button). She decides what is sent."""
     rows = [(a, False) for a in rec.get("agents") or []] + [(a, True) for a in (ev or {}).get("agents") or []]
     if not rows or not any(a.get("text") for a, _ in rows):
         return ""
     dd = date.fromisoformat(rec["day"][:10])
-    head = ("ליהי, טיוטות לצוות על %d.%d לפי לוח המנהלים מול ממוצע הצוות.\nשיחה שנענתה מאז ירדה. לא נשלח להם כלום, את מחליטה מה לשלוח ולמי."
-            % (dd.day, dd.month))
-    body = "\n\n".join("%s%s:\n%s" % (first_name(a["name"]).capitalize() if a.get("lang") == "en" else first_name(a["name"]),
-                                       " (ערב)" if night else "", a.get("text") or "אין מה להעיר.") for a, night in rows)
-    return head + "\n\n" + body
+    lines = ["ליהי, טיוטות לצוות על %d.%d. לא נשלח להם כלום, את מחליטה מה לשלוח ולמי." % (dd.day, dd.month)]
+    for a, night in rows:
+        nm = first_name(a.get("name") or a.get("user"))
+        nm = nm.capitalize() if a.get("lang") == "en" else nm
+        lines.append("%s%s: %s" % (nm, " (ערב)" if night else "", agent_line(a, rec.get("team"))))
+    lines.append("הנוסחים המלאים עם כפתור העתקה: לוח המנהלים, כרטיס הודעות סוף יום לצוות, תאריך %d.%d." % (dd.day, dd.month))
+    return "\n".join(lines)
 
 
 def shabbat_hold(ts):

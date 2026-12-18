@@ -8181,7 +8181,7 @@
       no_run_saturday: 'שבת, אין הודעות', no_run_nobody: 'אף נציג לא עבד היום, אין הודעות', no_run: 'אין הודעות ליום הזה',
       wait_guy: 'ממתין לאישור של גיא', approved: 'אושר ע״י {by} ב-{t}', auto: 'יוצא לבד, בלי אישור', sent_all: 'נשלח', sent_n: 'נשלחו {n} מתוך {m}',
       approve: 'אשר ושלח', approve_title: 'לשלוח את ההודעות של {d}?', approve_body: '{n} הודעות יוצאות מהמספר של גיא, כל אחת לנציג בפרטי. אחרי האישור הן יוצאות לבד.',
-      approve_fail: 'האישור לא נשמר: {e}', no_msg: 'אין הודעה היום', gate_fail: 'לא נכתבה הודעה, ליהי כותבת בעצמה', guy_me: 'גיא',
+      approve_fail: 'האישור לא נשמר: {e}', no_msg: 'אין הודעה היום', evening: 'משמרת ערב', gate_fail: 'לא נכתבה הודעה, ליהי כותבת בעצמה', guy_me: 'גיא',
       k_open: 'פתוחה, ההודעה האחרונה בלי מענה', k_closed: 'נסגרה בלי מענה להודעה האחרונה', k_promise: 'הבטחנו לחזור ועוד לא חזרנו',
       m_personal: 'אישי', m_shared: 'משותף למותג',
       s_none: 'לא נשלח', s_pending: 'ממתין לשליחה', s_wait: 'ממתין לאישור', s_leased: 'אצל השולח, עוד בלי אישור שיצא', s_delivered: 'נמסר', s_sent: 'נשלח',
@@ -8195,7 +8195,7 @@
       no_run_saturday: 'Saturday, no messages', no_run_nobody: 'Nobody worked today, no messages', no_run: 'No messages for this day',
       wait_guy: 'Waiting for Guy\'s approval', approved: 'Approved by {by} at {t}', auto: 'Goes out by itself, no approval', sent_all: 'Sent', sent_n: '{n} of {m} sent',
       approve: 'Approve and send', approve_title: 'Send the messages of {d}?', approve_body: '{n} messages go out from Guy\'s number, each privately to one agent. After approval they go out by themselves.',
-      approve_fail: 'The approval was not saved: {e}', no_msg: 'No message today', gate_fail: 'No message was written, Lihi writes it herself', guy_me: 'Guy',
+      approve_fail: 'The approval was not saved: {e}', no_msg: 'No message today', evening: 'evening shift', gate_fail: 'No message was written, Lihi writes it herself', guy_me: 'Guy',
       k_open: 'Open, last message unanswered', k_closed: 'Closed with no reply to the last message', k_promise: 'We promised to get back and haven\'t yet',
       m_personal: 'personal', m_shared: 'shared by the brand',
       s_none: 'not sent', s_pending: 'waiting to be sent', s_wait: 'waiting for approval', s_leased: 'with the sender, not confirmed yet', s_delivered: 'delivered', s_sent: 'sent',
@@ -8318,6 +8318,10 @@
       if (st.actErr) el.append(h('div', { class: 'dg-err', role: 'alert', 'data-test': 'digest-approve-err', text: st.actErr }));
       if (!rec || rec.status !== 'built') return;
       el.append(h('div', { class: 'dg-agents', 'data-test': 'digest-agents' }, (rec.agents || []).map(function (a) { return agentBlock(rec, a); })));
+      const ev = x.evening && x.evening.status === 'built' ? x.evening : null;     // the night shift's drafts (record <day>-e)
+      if (ev && (ev.agents || []).length) el.append(h('div', { class: 'dg-agents', 'data-test': 'digest-evening' }, ev.agents.map(function (a) {
+        return agentBlock(ev, Object.assign({}, a, { name: (a.name || a.user) + ' · ' + L.evening }));
+      })));
       if (rec.guy_text) el.append(h('div', { class: 'dg-guy', 'data-test': 'digest-guy' }, h('div', { class: 'muted small', text: L.guy }),
         h('div', { class: 'dg-guy-text', dir: 'auto', text: rec.guy_text })));
       el.append(h('div', { class: 'dg-dropped muted small', 'data-test': 'digest-dropped', text: droppedLine(rec) }));
