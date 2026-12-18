@@ -101,52 +101,59 @@ def test_build_attributes_and_writes(env):
     assert by["mark"]["items"][0]["mode"] == "personal" and "Dana (…4821)" in by["mark"]["text"]        # opened and left
     assert by["paula"]["items"][0]["kind"] == "closed" and "מיכל (…3302)" in by["paula"]["text"]        # closed with no reply
     assert by["lyra"]["text"] == ""                                                                     # clean day: no message
-    assert rec["approval_needed"] is True and rec["guy_text"]
+    assert rec["approval_needed"] is False and rec["guy_text"]                                         # Lihi decides, not a per-day approval
 
 
-def test_nothing_leaves_before_approval_then_each_message_once(env):
+MORNING = G.parse_ts("2026-12-18T09:00:00+02:00")        # Friday 09:00: Thursday's package
+
+
+def test_nothing_ever_goes_to_an_agent_only_lihi_gets_the_drafts_next_morning(env):
+    """the owner 2026-12-18: 'תשלח לליהי וליהי תחליט מה לשלוח ... תשלח לה מחר בבוקר'."""
     app, store, _, _ = env
-    app.extensions["cs"]["digest"]["build_day"](DAY)
+    dg = app.extensions["cs"]["digest"]
+    dg["build_day"](DAY)
     c = app.test_client()
-    assert post(c, "/api/digest/outbox", {"day": DAY})["messages"] == []
     assert c.post("/api/digest/outbox", data="{}", content_type="application/json").status_code == 403         # no token
-    assert post(c, "/api/digest/approve", {"day": DAY, "by": "guy-chat"})["ok"]
-    out = post(c, "/api/digest/outbox", {"day": DAY})["messages"]
-    kinds = sorted(m["to_kind"] for m in out)
-    assert kinds == ["agent", "agent", "guy", "lihi"]
-    assert "Dana (…4821)" in next(m["text"] for m in out if m["to_kind"] == "lihi")
-    assert post(c, "/api/digest/outbox", {"day": DAY})["messages"] == []                                   # handed out once
+    assert post(c, "/api/digest/outbox", {})["messages"] == []                                             # 17:05: nothing
+    dg["log"].t = MORNING - 60
+    assert post(c, "/api/digest/outbox", {})["messages"] == []                                             # 08:59: nothing
+    dg["log"].t = MORNING
+    out = post(c, "/api/digest/outbox", {})["messages"]
+    assert sorted(m["to_kind"] for m in out) == ["guy", "lihi"]                                            # never an agent
+    lihi = next(m["text"] for m in out if m["to_kind"] == "lihi")
+    assert lihi.startswith("ליהי") and "Dana (…4821)" in lihi and "מיכל (…3302)" in lihi and "*Lyra*" in lihi
+    assert post(c, "/api/digest/outbox", {})["messages"] == []                                             # handed out once
     for m in out:
         assert post(c, "/api/digest/ack", {"id": m["id"], "state": "delivered", "proof": "x.png"})["ok"]
-    rec = store.get(DAY)
-    assert all(m["state"] == "delivered" for m in rec["messages"])
+    assert all(m["state"] == "delivered" for m in store.get(DAY)["messages"])
 
 
-def test_a_chat_answered_after_the_build_is_removed_before_sending(env):
+def test_a_chat_answered_before_the_morning_is_removed_from_lihis_drafts(env):
     app, store, tickets, _ = env
-    app.extensions["cs"]["digest"]["build_day"](DAY)
-    c = app.test_client()
-    post(c, "/api/digest/approve", {"day": DAY, "by": "guy-chat"})
+    dg = app.extensions["cs"]["digest"]
+    dg["build_day"](DAY)
     tickets[("rozela", "tA")][1]["conversation"].append({"sig": "z", "who": "us", "at": iso(17, 20), "text": "מחר"})   # mark answered at 17:20
-    out = post(c, "/api/digest/outbox", {"day": DAY})["messages"]
-    assert out == []                                                       # approval days: the changed day goes back to Guy
-    rec = store.get(DAY)
-    mark = next(m for m in rec["messages"] if m["id"].endswith(":mark"))
-    assert mark["state"] == "skipped" and not rec["approved_by"]
-    post(c, "/api/digest/approve", {"day": DAY, "by": "guy-chat"})
-    out = post(c, "/api/digest/outbox", {"day": DAY})["messages"]
-    assert not any(m["id"].endswith(":mark") for m in out)
+    dg["log"].t = MORNING
+    out = post(app.test_client(), "/api/digest/outbox", {})["messages"]
     assert "4821" not in next(m["text"] for m in out if m["to_kind"] == "lihi")
 
 
-def test_after_the_approval_days_it_goes_out_by_itself(env, monkeypatch):
+def test_fridays_package_goes_on_sunday_morning(env):
     app, store, _, _ = env
-    for dd in ("2026-12-14", "2026-12-15", "2026-12-16"):
-        store.mutate(dd, lambda _o, dd=dd: {"day": dd, "status": "built", "approved_by": "guy", "agents": [], "messages": []})
-    rec = app.extensions["cs"]["digest"]["build_day"](DAY)
-    assert rec["approval_needed"] is False
-    out = post(app.test_client(), "/api/digest/outbox", {"day": DAY})["messages"]
-    assert len(out) == 4
+    dg = app.extensions["cs"]["digest"]
+    store.mutate("2026-12-18", lambda _o: {"day": "2026-12-18", "status": "built", "approval_needed": False, "window_lo": 0, "cutoff": 0,
+                                           "agents": [{"user": "mark", "name": "Mark", "text": "Mark, 12 replies per hour.", "items": []}],
+                                           "messages": []})
+    c = app.test_client()
+    dg["log"].t = G.parse_ts("2026-12-19T20:00:00+02:00")                                  # Saturday night
+    assert post(c, "/api/digest/outbox", {})["messages"] == []
+    dg["log"].t = G.parse_ts("2026-12-20T09:00:00+02:00")                                  # Sunday 09:00
+    assert [m["to_kind"] for m in post(c, "/api/digest/outbox", {})["messages"] if m["to_kind"] == "lihi"] == ["lihi"]
+
+
+def test_drafts_are_written_in_lihis_voice_not_guys():
+    import digest as D
+    assert "AS LIHI" in D.RULES and "talk to Lihi" not in D.RULES and D.APPROVAL_DAYS == 0
 
 
 def test_no_run_on_saturday_or_when_nobody_is_on_shift(env):
@@ -270,32 +277,30 @@ def test_the_night_agent_is_not_in_the_day_run_and_mark_gets_english(night):
     assert rec["agents"][0]["lang"] == "en" and mark["lang"] == "en"                         # screen says he; the owner says English
 
 
-def test_the_evening_run_waits_for_the_shift_to_end_then_lihi_gets_it_in_the_morning(night):
+def test_the_evening_run_waits_for_the_shift_to_end_and_rides_in_the_morning_package(night):
     app, store, log, seen = night
     dg = app.extensions["cs"]["digest"]
+    dg["build_day"](DAY)
     log.t = _ts(DAY, 23, 30)                                                  # Cris's last action 22:38: idle only 52 min
     assert DAY + "-e" not in dg["due"]()
     log.t = _ts(DAY, 23, 45)
     assert DAY + "-e" in dg["due"]()
     rec = dg["build_day"](DAY + "-e")
     assert rec["slot"] == "evening" and [a["user"] for a in rec["agents"]] == ["cris"]   # Paula's 6 replies at 21:00 = staying late
-    assert "Rina (…7777)" in rec["agents"][0]["text"]                         # her chat from 20:00, inside her shift
-    assert rec["guy_text"] == ""                                              # Guy: one summary a day, the evening folds into it
+    assert "Rina (…7777)" in rec["agents"][0]["text"] and rec["guy_text"] == ""
     c = app.test_client()
-    post(c, "/api/digest/approve", {"day": DAY, "by": "guy-chat"})            # a day approval covers its evening run
+    assert post(c, "/api/digest/outbox", {})["messages"] == []                # night: nothing
+    log.t = _ts("2026-12-18", 9, 0)
     out = post(c, "/api/digest/outbox", {})["messages"]
-    assert [m["to_user"] for m in out if m["id"].startswith(DAY + "-e")] == ["cris"]       # Cris now; Lihi's copy is held
-    assert post(c, "/api/digest/ack", {"id": DAY + "-e:cris", "state": "delivered"})["ok"]
-    log.t = _ts("2026-12-18", 8, 35)
-    out = post(c, "/api/digest/outbox", {})["messages"]
-    assert [m["to_kind"] for m in out if m["id"].startswith(DAY + "-e")] == ["lihi"]
+    lihi = next(m["text"] for m in out if m["to_kind"] == "lihi")
+    assert "*Cris* (משמרת ערב)" in lihi and "Rina (…7777)" in lihi and "*MARK*" in lihi
+    assert not any(m["to_kind"] == "agent" for m in out)
 
 
 def test_nothing_leaves_on_shabbat(night):
     app, store, log, seen = night
     dg = app.extensions["cs"]["digest"]
     dg["build_day"](DAY)
-    post(app.test_client(), "/api/digest/approve", {"day": DAY, "by": "guy-chat"})
     log.t = _ts("2026-12-18", 17, 0)                                          # Friday 17:00
     assert dg["release"](DAY) == []
     log.t = _ts("2026-12-19", 19, 30)                                         # Saturday night
@@ -315,7 +320,7 @@ def test_a_day_and_its_evening_are_one_approval_day(tmp_path):
     st = digest.DigestStore(str(tmp_path / "d.json"))
     for k in ("2026-12-14", "2026-12-14-e", "2026-12-15", "2026-12-15-e"):
         st.mutate(k, lambda _o, k=k: {"day": k, "status": "built", "approved_by": "guy"})
-    assert digest.approval_needed(st, "2026-12-16") is True                 # 2 days approved, not 4
+    assert digest.approval_needed(st, "2026-12-16", 3) is True              # 2 days approved, not 4
     st.mutate("2026-12-16", lambda _o: {"day": "2026-12-16", "status": "built", "approved_by": "guy"})
-    assert digest.approval_needed(st, "2026-12-17") is False
-    assert digest.approval_needed(st, "2026-12-16-e") is True               # its own day does not count for itself
+    assert digest.approval_needed(st, "2026-12-17", 3) is False
+    assert digest.approval_needed(st, "2026-12-16-e", 3) is True               # its own day does not count for itself

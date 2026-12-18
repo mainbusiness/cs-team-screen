@@ -41,6 +41,7 @@ def valid_reply(url, body):
         "apiSaleCandidates": {"ticket": tid, "orders": []}, "apiSaleLog": {"sale": {"id": "o1", "ticket": tid}}, "apiSaleMine": {"sales": [], "summary": []},
         "apiSaleProof": {"id": tid, "proof": None}, "apiSaleList": {"sales": [], "summary": []}, "apiSaleDecide": {"sale": {"id": tid}},
         "apiSaleSuggestions": {"items": []}, "apiSaleSuggestCredit": {"sale": {"id": tid}}, "apiSaleScan": {"result": {}},
+        "apiBotReview": {"latest": None, "history": []}, "apiBotReviewVersion": {"record": {"version": a.get("version"), "promptText": ""}},
     }
     return dict(by_fn.get(fn, {}), ok=True)
 

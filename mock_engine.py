@@ -49,9 +49,12 @@ TABLE = {"apiBoot": CS_ROLES, "apiStatus": CS_ROLES, "apiTicket": READ, "apiTick
          "apiSaleCandidates": ("admin",), "apiSaleLog": ("admin",), "apiSaleMine": ("admin",), "apiSaleProof": ("admin",), "apiSaleList": ("admin",), "apiSaleDecide": ("admin",),
          "apiSaleSuggestions": ("admin",), "apiSaleSuggestCredit": ("admin",), "apiSaleSuggestDismiss": ("admin",), "apiSaleScan": ("admin",),
          "apiCancelStats": ("admin", "viewer"), "apiCancelReasons": ("admin", "viewer"), "apiBillingHealth": ("admin", "viewer"),
-         "apiSaveLab": ("admin", "viewer"), "apiSaveLabArm": ("admin",)}
+         "apiSaveLab": ("admin", "viewer"), "apiSaveLabArm": ("admin",),
+         "apiBotReview": ("admin", "user-manager", "viewer"), "apiBotReviewVersion": ("admin", "user-manager", "viewer"),
+         "apiBotReviewDecide": ("admin", "user-manager")}
 VIEWER_FNS = ("apiBoot", "apiStatus", "apiTicket", "apiTicketExtras", "apiTicketFull", "apiTicketLite", "apiChanges", "apiTickets", "apiSearch", "apiAutoCancelList",
-              "apiAutoReplyList", "apiWaPhotoGet", "apiDayStats", "apiCancelStats", "apiCancelReasons", "apiBillingHealth", "apiSaveLab")   # second wall, as in Api.gs
+              "apiAutoReplyList", "apiWaPhotoGet", "apiDayStats", "apiCancelStats", "apiCancelReasons", "apiBillingHealth", "apiSaveLab",
+              "apiBotReview", "apiBotReviewVersion")   # second wall, as in Api.gs
 # apiCancelStats (2026-10-23). MOCK_CANCEL_STATS=absent -> the fn is unknown (an engine before the deploy); MOCK_CANCEL_STATE="apexmen:no_kaching,
 # celesta:error" overrides a brand's Kaching state (velora has no mock engine, so its "no_kaching" is shown through another brand).
 if os.environ.get("MOCK_CANCEL_STATS") == "absent":
@@ -60,9 +63,15 @@ if os.environ.get("MOCK_CANCEL_STATS") == "absent":
 if os.environ.get("MOCK_SAVE_LAB") == "absent":
     TABLE.pop("apiSaveLab")
     TABLE.pop("apiSaveLabArm")
+# "🤖 תיקון לבוט היום" (2026-12-18). MOCK_BOT_REVIEW = rozela's latest record: proposed (default) | approved | rejected | zero (no change today)
+# | alignment (the live v1 shape: prevVersion 0, 1 day) | none (no review yet) | absent (the three fns unknown: the engine before its deploy). Every other brand answers latest = null.
+MOCK_BOT_REVIEW = os.environ.get("MOCK_BOT_REVIEW", "proposed")
+if MOCK_BOT_REVIEW == "absent":
+    for _fn in ("apiBotReview", "apiBotReviewVersion", "apiBotReviewDecide"):
+        TABLE.pop(_fn)
 MOCK_WRITES = ("apiSubPause", "apiSubResume", "apiSubPostpone", "apiRedraftOne", "apiSend", "apiSaveDraft", "apiMarkHandled", "apiClose", "apiNote", "apiKachingCancel", "apiKachingAction", "apiSubCancel", "apiOrderEdit", "apiWaTakeOver",
                "apiAutoReplyReview", "apiAutoCancelApprove", "apiAutoCancelReject", "apiSendTemplate", "apiAiNoteAdd", "apiAiNoteDelete", "apiAiNoteSuggestDecide",
-               "apiSaleLog", "apiSaleDecide", "apiSaleSuggestCredit", "apiSaleSuggestDismiss", "apiSaveLabArm", "apiSubDiscount")
+               "apiSaleLog", "apiSaleDecide", "apiSaleSuggestCredit", "apiSaleSuggestDismiss", "apiSaveLabArm", "apiSubDiscount", "apiBotReviewDecide")
 # engine 2026-10-11: apiBoot.myshopify (the store's admin handle) and extras.mailbox (the support address an email ticket came to).
 # apexmen has no myshopify on purpose (order numbers stay plain text); t18f2a02 has no mailbox (an older ticket: the line is hidden).
 MYSHOPIFY = {"rozela": "achq3j-nj.myshopify.com", "celesta": "celesta-il.myshopify.com", "apexmen": "", "selera": "selera-tea.myshopify.com"}
@@ -520,6 +529,58 @@ def build_ai_suggestions(brand, now):
 # engine/Safety.gs fileClaimIn_ (2026-11-13), the forms the screen tests use: "I attached" / "attached" / "here is the invoice", not after "לא"
 FILE_CLAIM_MOCK_RE = re.compile(r"(?<![\u05D0-\u05EA])(?<!לא )(?:ו|ה|כ)?(?:צירפתי|צירפנו|מצרפ(?:ת|ים|ות)?|מצורפ(?:ת|ים|ות)?|מצורף)(?![\u05D0-\u05EA])|הנה החשבונית|\bI've attached\b|\bplease find attached\b", re.I)
 
+def build_bot_review(brand, now, state=None):
+    """Bot-review records shaped like the 2026-12-18 contract (apiBotReview latest / history; apiBotReviewVersion record). rozela only; the
+    texts carry the hard cases: a customer quote with markup (must show as text), an English-majority quote, a long prompt, a removed line."""
+    state = state or MOCK_BOT_REVIEW
+    if brand != "rozela" or state in ("none", "absent"):
+        return {"latest": None, "versions": {}, "history": []}
+    day = lambda d: (now - timedelta(days=d)).strftime("%Y-%m-%d")
+    at = lambda d, hh: (now - timedelta(days=d)).replace(hour=hh, minute=12, second=0, microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+    base = ("# דונדי, הבוט של רוזלה\n\nאת עונה בוואטסאפ בשם רוזלה. עברית מדוברת, קצר, בלי הבטחות.\n\n## משלוחים\n"
+            "משלוח רגיל מגיע תוך 3-5 ימי עסקים.\n\n## כסף\nכל שאלה על החזר, זיכוי או חיוב: \"נציג יחזור אלייך כאן בווצאפ 💜\".\n")
+    prev = {"version": 6, "brand": "rozela", "createdAt": at(2, 4), "reviewDate": day(3), "prevVersion": 5, "promptText": base,
+            "promptSha": "a1" * 20, "status": "approved", "decided_by": "agent-two", "decided_at": at(2, 7), "note": "", "changes": [],
+            "metric": {"days": 14, "per100": {"total": 7.9, "bySeverity": {"הבטחה": 2.1, "עובדה": 3.8, "טון": 2.0}}, "series": [], "estimated": True},
+            "regression": None, "questionsForGuy": [], "stats": {"chatsReviewed": 131, "signals": 9, "judged": 9, "findings": 3}}
+    series = [{"day": day(14 - i), "per100": v} for i, v in enumerate((9.4, 9.1, 8.8, 9.6, 8.2, 8.0, 7.9, 7.4, 7.7, 7.1, 6.8, 6.9, 6.4, 6.2))]
+    changes = [
+        {"id": "c1", "root": "הבוט הבטיח תאריך הגעה", "category": "wrong_promise", "severity": 2,
+         "before": "משלוח רגיל מגיע תוך 3-5 ימי עסקים.",
+         "after": "משלוח רגיל מגיע בדרך כלל תוך 3-5 ימי עסקים. לא מבטיחים תאריך: אם הלקוחה שואלת מתי בדיוק, נותנים את מספר המעקב.",
+         "why": "שתי לקוחות קיבלו \"זה יגיע מחר\" והחבילה הגיעה אחרי שבוע.", "policyRef": "owner/rozela.md § משלוחים",
+         "proofs": [{"ticketId": "t18f2a01", "chatName": "דנה כ.", "at": at(1, 9), "quote": "את אמרת לי שזה מגיע מחר <img src=x onerror=alert(1)> ועדיין כלום", "category": "wrong_promise", "should_say": "המשלוח בדרך, הנה מספר המעקב שלך 💜"},
+                    {"ticketId": "t18f2a02", "chatName": "Sarah M.", "at": at(1, 13), "quote": "You told me it would arrive tomorrow, still nothing. Order #4512"}]},
+        {"id": "c2", "root": "", "category": "wrong_fact", "severity": 3,
+         "before": "", "after": "שאלה על הנחה שלא נקלטה: \"נציג יחזור אלייך כאן בווצאפ 💜\". לא מסבירים איך ההנחה מחושבת.",
+         "why": "הבוט ניסה להסביר חישוב הנחה ונתן מספר לא נכון.", "policyRef": "",
+         "proofs": [{"ticketId": "t18f2a03", "at": at(1, 15), "quote": "למה שילמתי 149 ולא 119? אמרו לי שיש 20%"}]},
+        {"id": "c3", "root": "שורה ישנה על מבצע שנגמר", "category": "tone", "severity": 6,
+         "before": "יש מבצע 1+1 על כל הסדרה עד סוף החודש.", "after": "", "why": "המבצע נגמר ב-30/11 והבוט עדיין מציע אותו.", "policyRef": "",
+         "proofs": []}]
+    prompt = base.replace("משלוח רגיל מגיע תוך 3-5 ימי עסקים.", changes[0]["after"]) + "\n" + changes[1]["after"] + "\n" + ("שורה למילוי. " * 60)
+    latest = {"version": 7, "brand": "rozela", "createdAt": at(0, 4), "reviewDate": day(1), "prevVersion": 6, "promptText": prompt,
+              "promptSha": "b2" * 20, "status": "proposed", "decided_by": None, "decided_at": None, "note": "", "changes": changes,
+              "metric": {"days": 14, "per100": {"total": 6.2, "bySeverity": {"הבטחה": 1.4, "עובדה": 2.9, "טון": 1.9}}, "series": series, "estimated": True}, "kind": "daily",
+              "regression": {"model": "claude-haiku-4-5", "approximate": True, "goldPass": 18, "goldTotal": 20, "failFixed": 4, "failTotal": 5, "errors": 0, "broken": []},
+              "questionsForGuy": ["האם מותר לבוט לומר ללקוחה שהמשלוח יוצא היום אם הזמינה לפני 12:00?"],
+              "stats": {"chatsReviewed": 142, "signals": 11, "judged": 11, "findings": 4, "judgeErrors": 0}}
+    if state == "zero":
+        latest.update(changes=[], promptText=base, prevVersion=6, questionsForGuy=[], regression=None, stats={"chatsReviewed": 97, "signals": 2, "judged": 2, "findings": 0})
+    elif state == "alignment":                     # the routine's first record (live v1, 2026-12-18): no previous version (0), one day, estimated
+        latest.update(version=1, prevVersion=0, kind="alignment",
+                      metric={"days": 1, "per100": {"total": 67.1, "bySeverity": {"הכחשה": 13.2, "הבטחה": 20.7, "עובדה": 18.8, "לא ענה": 13.2, "טון": 1.2}},
+                              "series": [{"day": day(1), "per100": 67.1}], "estimated": True})
+        hist = lambda r: {"version": r["version"], "created_at": r["createdAt"], "status": r["status"], "decided_by": "", "decided_at": "", "note": "",
+                          "changesCount": len(r["changes"]), "metric": r["metric"]}
+        return {"latest": latest, "versions": {"1": latest}, "history": [hist(latest)]}
+    elif state in ("approved", "rejected"):
+        latest.update(status=state, decided_by="agent-two", decided_at=at(0, 6), note="הניסוח של המשלוח עוד לא מדויק" if state == "rejected" else "")
+    hist = lambda r: {"version": r["version"], "created_at": r["createdAt"], "status": r["status"], "decided_by": r["decided_by"],
+                      "decided_at": r["decided_at"], "note": r["note"], "changesCount": len(r["changes"]), "metric": r["metric"]}
+    return {"latest": latest, "versions": {"7": latest, "6": prev}, "history": [hist(latest), hist(prev)]}
+
+
 class MockEngines:
     def __init__(self, secret, latency_ms=None):
         self.secret = secret
@@ -552,6 +613,7 @@ class MockEngines:
         self.ai_notes = {b: [] for b in MOCK_BRANDS}    # engine AiNotes.gs: [{id, scope, text, by, at}] in the order added
         self.ai_sugg = {b: build_ai_suggestions(b, now) for b in MOCK_BRANDS}
         self.save_lab = {b: build_save_lab(b, now) for b in MOCK_BRANDS if b != "selera"}   # Save Lab (2026-11-28): selera has no subscriptions
+        self.bot_review = {b: build_bot_review(b, now) for b in MOCK_BRANDS}   # "🤖 תיקון לבוט היום" (2026-12-18)
         self.save_lab_audit = []                           # (brand, user, armId, action) — the engine's audit row   # engine AiLearn.gs: [{id, text, count, at, state, examples}]
         self.ai_corrections = {"rozela": 37, "celesta": 12, "apexmen": 4, "selera": 0, "velora": 0}
         # engine Attach.gs: files agents send. MOCK_WA_ATTACH="rozela" = WhatsApp files switched on for those brands (default: off, like live)
@@ -1407,6 +1469,32 @@ class MockEngines:
                             "attempts": 1000, "succeeded": 636, "failed": 364, "firstTrySuccess": 623, "recovered": 16, "lost": 80, "inDunning": 102},
                 "failureReasons": [{"reason": "payment_method_not_found", "count": 124, "percentage": 27.1}, {"reason": "payment_method_declined", "count": 105, "percentage": 22.9},
                                    {"reason": "insufficient_funds", "count": 52, "percentage": 11.4}]}
+
+    # ---------- "🤖 תיקון לבוט היום" (2026-12-18 contract) ----------
+    def apiBotReview(self, brand, a, c):
+        br = self.bot_review[brand]
+        return {"ok": True, "latest": json.loads(json.dumps(br["latest"])), "history": json.loads(json.dumps(br["history"]))}
+
+    def apiBotReviewVersion(self, brand, a, c):
+        rec = self.bot_review[brand]["versions"].get(str(a.get("version")))
+        return {"ok": True, "record": json.loads(json.dumps(rec))} if rec else {"ok": False, "error": "not_found"}
+
+    def apiBotReviewDecide(self, brand, a, c):
+        br = self.bot_review[brand]
+        rec = br["versions"].get(str(a.get("version")))
+        if rec is None:
+            return {"ok": False, "error": "not_found"}
+        if br["latest"] is None or str(br["latest"]["version"]) != str(a.get("version")):
+            return {"ok": False, "error": "not_latest"}
+        if rec["status"] != "proposed":
+            return {"ok": False, "error": "already_decided"}
+        if a.get("decision") not in ("approved", "rejected"):
+            return {"ok": False, "error": "bad_request"}
+        rec.update(status=a["decision"], decided_by=c["user"], decided_at=self._now(), note=str(a.get("note") or "")[:300])
+        for h_ in br["history"]:
+            if str(h_["version"]) == str(rec["version"]):
+                h_.update(status=rec["status"], decided_by=rec["decided_by"], decided_at=rec["decided_at"], note=rec["note"])
+        return {"ok": True}
 
     # ---------- Save Lab (2026-11-28, deliverables/save_lab_spec.md §3) ----------
     def apiSaveLab(self, brand, a, c):

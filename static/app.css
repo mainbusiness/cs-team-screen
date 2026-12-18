@@ -1118,3 +1118,54 @@ details.sg > summary { cursor: pointer; font-weight: 700; }
 .dg-guy { background: var(--bg); border-radius: 8px; padding: 8px 10px; margin-top: 10px; font-size: 13px; }
 .dg-guy-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 88ch; }
 .dg-dropped { margin-top: 8px; }
+
+/* "🤖 תיקון לבוט היום" (2026-12-18): the Dondy bot's daily prompt fix, main tab of #/dash. Prefix br- only. */
+.br-card { margin: 12px 0; }
+.br-card > h3 { margin: 0 0 6px; }
+.br-brand + .br-brand { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+.br-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.br-head h3 { margin: 0; }
+.chip.br-warn { background: var(--warn-bg); color: var(--warn-ink); }
+.br-metric { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 8px 0; padding: 6px 10px; border-radius: 8px; background: var(--bg); }
+.br-metric .br-num { font-size: 18px; }
+.br-sev [data-sev] { white-space: nowrap; }
+.br-trend { display: inline-flex; align-items: center; gap: 6px; }
+.br-spark-wrap { display: inline-flex; color: var(--ink); }
+.br-spark { display: block; }
+.br-calm { margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: var(--ready-bg); color: var(--ready); font-weight: 600; }
+.br-calm.muted { background: var(--bg); color: var(--muted); font-weight: 400; }
+.br-decided { margin: 8px 0; padding: 6px 10px; border-radius: 8px; background: var(--bg); font-weight: 600; }
+.br-decided.ok { background: var(--ready-bg); color: var(--ready); }
+.br-decided.no { background: var(--danger-bg); color: var(--danger); }
+.br-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.br-msg { margin: 6px 0; padding: 6px 10px; border-radius: 8px; font-size: 14px; }
+.br-msg.ok { background: var(--ready-bg); color: var(--ready); }
+.br-msg.bad { background: var(--danger-bg); color: var(--danger); }
+.br-changes { margin: 8px 0; padding-inline-start: 22px; display: flex; flex-direction: column; gap: 12px; }
+.br-change { overflow-wrap: anywhere; }
+.br-why { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; margin-bottom: 6px; max-width: 88ch; }
+.br-diff { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 700px) { .br-diff { grid-template-columns: 1fr; } }
+.br-before, .br-after { border-radius: 8px; padding: 6px 10px; min-width: 0; }
+.br-before { background: var(--danger-bg); }
+.br-after { background: var(--ready-bg); }
+.br-before .br-lbl { color: var(--danger); }
+.br-after .br-lbl { color: var(--ready); }
+.br-lbl { display: block; font-size: 12px; font-weight: 700; }
+.br-txt { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 88ch; }
+.br-before .br-txt:not(.muted) { text-decoration: line-through; text-decoration-color: var(--danger); }
+.br-policy { margin-top: 4px; }
+.br-proofs { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.br-quote { margin: 0; padding: 4px 10px; border-inline-start: 3px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; max-width: 88ch; }
+.br-proof-meta { padding-inline-start: 13px; }
+.br-reg { margin: 6px 0; }
+.br-prev { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.br-prev-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 6px; }
+.br-prompt { margin: 0; max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px; background: var(--bg); padding: 8px; border-radius: 6px; }
+.br-q { margin: 8px 0; }
+.br-q ul { margin: 4px 0 0; padding-inline-start: 20px; }
+.br-hist { margin-top: 8px; }
+.br-hist ul { margin: 4px 0 0; padding-inline-start: 20px; }
+.br-reason { width: 100%; box-sizing: border-box; margin-top: 8px; font: inherit; }
+.br-should { padding-inline-start: 13px; margin-top: 2px; }
+.br-bad { color: var(--danger); font-weight: 600; }

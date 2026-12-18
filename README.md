@@ -833,6 +833,28 @@ The A/B tests of the subscription-save offers and wording (`deliverables/save_la
   engine before its deploy. Tests: `tests/test_save_lab.py` (roles, args, schemas, normalizer, cache patch — mutation-checked), `tests/test_save_lab_browser.py`
   (admin 1280 + 390, viewer, agent, English, pause / resume, activate dialog + cancel, engine without the lab). Shots: `screens/60_*`–`62_*`.
 
+## Bot review card "🤖 תיקון לבוט היום" (2026-12-18)
+Every morning a routine (`Systems/CS_Engine/bot_review/`, another agent's) reviews yesterday's Dondy bot WhatsApp answers and proposes up to 3 small
+prompt changes per brand. The CS manager reads them, copies the new prompt, pastes it into Dondy (Shopify admin, Apps, Dondy) and clicks approve.
+- **Where:** `#/dash` main tab, after the end-of-day messages card, before the live strip (no tab of its own). Managers (`can_manage_users`) + the
+  read-only viewer; an agent sees nothing. One block per brand whose engine answers with a record.
+- **Engine contract (engine side built separately):** `apiBotReview {}` and `apiBotReviewVersion {version}` = reads for admin / user-manager / viewer
+  (in `VIEWER_FNS`, `READ_FNS`); `apiBotReviewDecide {version, decision: approved|rejected, note}` = admin / user-manager only, never the viewer, never
+  re-sent (a write). Flask: `version` int ≥ 0 or `^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$` (passed in its own type); `rejected` needs a 2-300 char note.
+  Reply schemas: `latest` null or a record of THIS brand + a `history` list (a bare `{ok:true}` is never "no review"); a version read must name the
+  version asked for and carry `promptText`. An engine without the fns answers `unauthorized` → the card says "לא זמין עדיין".
+- **Card:** header + review date + status chip · the metric line FIRST (per 100 chats, N days, by severity, a sparkline + "מגמה: מ-X עד Y"; none =
+  "אין עדיין מדד") · the buttons (copy the full prompt, approve after a confirm, not approving with a reason in the dialog, show the previous version
+  read-only with its own copy) · up to 3 changes: root · why, red "לפני" / green "אחרי" (empty before = "שורה חדשה", empty after = "השורה יורדת"),
+  up to 3 proof quotes as text with a link into the ticket · the regression line, always marked approximate · questions for the owner · older versions
+  (closed). Zero changes = "אין תיקון היום" + the metric. Decided = who / when (+ the reason); a rejected or superseded prompt is not offered for copy.
+  Every record string is a text node (customer quotes included). Read every 3 min; a repaint only when an answer changed.
+- **Mock:** `MOCK_BOT_REVIEW=proposed|approved|rejected|zero|none|absent` (rozela's record; other brands `latest: null`), `mock_engine.build_bot_review`.
+  Tests: `tests/test_bot_review.py` (roles, walls with zero engine calls, args, schemas; the reason rule mutation-checked), `tests/test_bot_review_browser.py`
+  (1280 + 390, viewer, agent, English, copy = exact prompt on the clipboard, previous version, approve, reject, zero / none / absent). Shots `screens/80_*`-`83_*`.
+- Live record shape (v1, 2026-12-18): `severity` 1 (chargeback risk, worst) .. 6 (tone), shown as the category in words; `bySeverity` keys are
+  Hebrew; proofs carry `should_say`; `prevVersion` 0 = none; `kind` alignment|daily; `metric.estimated`; `regression.broken[]`; `MOCK_BOT_REVIEW=alignment`.
+
 ## Loop "💸 הנחת שימור" (Owner, 2026-11-28 — Save Lab: rozela's drafts promise 40% / ₪72 / 30%×3; the agent applies it in Loop once the customer agrees)
 - **Where:** the subscription action row under the reply (`#tk-subcancel`, next to "להשהות את המנוי" / "⏭ לדחות משלוח") — that is "ניהול מנוי" for a Loop
   subscription (the Kaching "ניהול מנוי" dialog cannot touch a Loop id). Shown to agent + admin, on a Loop brand (`apiBoot.loopWrites`), on a save

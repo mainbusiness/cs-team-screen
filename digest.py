@@ -4,6 +4,11 @@ Owner, 2026-12-17: every agent gets a short WhatsApp at the end of the shift tha
 reply or not moved forward, and what was done well. It goes out FROM GUY'S NUMBER (055, "אני הבוס ואני יכול לפטר"), privately to each
 agent; Lihi (screen user `agent-two`) owns the follow-up ("שליהי תהיה אחראית על לענות להם והכל"). the owner gets one short summary a day.
 
+Owner, 2026-12-18 (replaces the sending part): "אני לא רוצה ... שיסנאו אותי עם ההודעות האלה. תשלח לליהי וליהי תחליט מה לשלוח ... תשלח לה מחר
+בבוקר. והיא תחליט מה לשלוח לצוות." -> NOTHING is ever sent to an agent. The texts are DRAFTS in Lihi's voice; every morning (09:00 Israel,
+the next run day: Friday's on Sunday) Lihi gets ONE private message with the day's drafts + the night shift's, every cited chat re-verified
+that morning. She decides what goes to the team. the owner still gets his one summary, in the same morning release.
+
 Decisions (grilling, the owner "תעשה את הדברים"):
   * Sun-Thu: built 17:05, a customer message after 16:30 does not count. Friday: 13:05 / 12:30. Saturday: none. A day with nobody on
     shift (a holiday) has no run.
@@ -57,7 +62,8 @@ MACHINE_PATH_RE = re.compile(r"^/api/digest/(outbox|ack|approve|build|record)$")
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 REC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(-e)?$")     # a record: the day run ("2026-12-17") or that day's evening run ("2026-12-17-e")
 BASELINE_DAYS = 7              # the team median every agent is compared with (the owner 2026-12-18: "תסתכל ביחס לאחרים")
-APPROVAL_DAYS = 3
+APPROVAL_DAYS = 0              # 2026-12-18: the drafts go to Lihi, who decides; the owner's per-day approval was for messages FROM him to agents
+MORNING = (9, 0)               # Lihi's package: the next run day at 09:00 Israel
 MODEL = "claude-opus-5-5"
 FETCH_WORKERS = 4
 BUILD_BUDGET_S = 900
@@ -152,7 +158,8 @@ STYLE = {
 RULES = (
     "RULES: at most 6 short lines. Start with the agent's first name. No headings, no bullet or numbered list, never a dash of any kind "
     "(em dash, en dash, double hyphen), at most one emoji and only on praise. "
-    "You are a real boss who just read the managers' numbers: short, direct, specific, firm. Lead with the most important problem. "
+    "You write AS LIHI, the CS team manager, to one of her agents (she reviews it and sends it herself): a real manager who just read the "
+    "managers' numbers: short, direct, specific, firm. Lead with the most important problem. Never mention Lihi in the third person. "
     "`problems_in_numbers` are facts measured against the TEAM, say each one plainly with the agent's number next to the team's number: "
     "low_output = replies per hour far below the team, this is not acceptable; "
     "sends_drafts_unread = this share of replies went out exactly as the prefilled draft, not a single keystroke, against the team's share: "
@@ -170,7 +177,6 @@ RULES = (
     "Say that the chats are handled first thing at the start of the next shift. A chat in `shared_by_the_brand` was opened by nobody: "
     "say it is on everyone who was on shift in that brand, not on this person alone. "
     "Direct, never humiliating, no insults, no threats. Nothing to say (no problem, no chat, nothing in `good`) = return an empty text. "
-    "If the agent has questions they talk to Lihi (the CS manager); you may say so once, only when there is something to fix. "
     "VARY the wording: do not reuse the openings or phrases of `your_last_messages_to_this_person`. "
     "Answer with JSON only: {\"text\": \"...\"}."
 )
@@ -479,10 +485,8 @@ def outbox_ids(rec):
 
 
 def messages_of(rec, guy_text, lihi_text):
+    """Never a message to an agent (the owner 2026-12-18): Lihi decides what goes to the team."""
     msgs = []
-    for a in rec.get("agents") or []:
-        if a.get("text"):
-            msgs.append({"id": "%s:%s" % (rec["day"], a["user"]), "to_kind": "agent", "to_user": a["user"], "text": a["text"], "state": "pending"})
     if lihi_text:
         msgs.append({"id": "%s:lihi" % rec["day"], "to_kind": "lihi", "to_user": "lihi", "text": lihi_text, "state": "pending"})
     if guy_text:
@@ -490,15 +494,23 @@ def messages_of(rec, guy_text, lihi_text):
     return msgs
 
 
-def lihi_text_of(rec):
-    sent = [a for a in rec.get("agents") or [] if a.get("text")]
-    if not sent:
+def morning_after(day):
+    """Lihi's package for `day`: the next run day at 09:00 Israel (Thursday's -> Friday, Friday's -> Sunday)."""
+    d = date.fromisoformat(day[:10]) + timedelta(days=1)
+    while d.weekday() not in G.SCHEDULE:
+        d += timedelta(days=1)
+    return G._at(d, *MORNING)
+
+
+def lihi_text_of(rec, ev=None):
+    """ONE message to Lihi: every agent's draft of the day and of that night's evening shift. She decides what is sent."""
+    rows = [(a, False) for a in rec.get("agents") or []] + [(a, True) for a in (ev or {}).get("agents") or []]
+    if not rows or not any(a.get("text") for a, _ in rows):
         return ""
-    if rec.get("slot") == "evening":
-        head = "ליהי, אחרי משמרת הערב/לילה יצאה ממני הודעה בפרטי. אם מישהו שואל או עונה, את מטפלת. הנה מה שנשלח:"
-    else:
-        head = "ליהי, ההודעות של סוף היום יצאו עכשיו לצוות, מהמספר שלי, לכל אחד בפרטי. אם מישהו שואל או עונה, את מטפלת. הנה מה שכל אחד קיבל:"
-    body = "\n\n".join("%s:\n%s" % (a["name"], a["text"]) for a in sent)
+    dd = date.fromisoformat(rec["day"][:10])
+    head = ("ליהי, בוקר טוב. אלה טיוטות להודעות לצוות על %d.%d, לפי הנתונים של לוח המנהלים מול ממוצע הצוות. כל שיחה שמוזכרת נבדקה שוב "
+            "הבוקר, ומה שכבר נענה ירד. לא נשלח לאף אחד מהם כלום: את מחליטה אם לשלוח, למי ובאיזה נוסח." % (dd.day, dd.month))
+    body = "\n\n".join("*%s*%s\n%s" % (a["name"], " (משמרת ערב)" if night else "", a.get("text") or "אין מה להעיר.") for a, night in rows)
     return head + "\n\n" + body
 
 
@@ -506,15 +518,6 @@ def shabbat_hold(ts):
     """Nothing leaves from Friday 16:00 to Saturday 19:00 Israel time (held, sent after)."""
     t = G.il(ts)
     return (t.weekday() == 4 and t.hour >= 16) or (t.weekday() == 5 and t.hour < 19)
-
-
-def lihi_not_before(rec, t):
-    """Lihi's copy of an evening run waits for her morning (08:30 Israel), never in the night."""
-    if rec.get("slot") != "evening":
-        return None
-    d = G.il(t)
-    morning = G._at(d.date(), 8, 30)
-    return morning if t < morning else (None if d.hour < 22 else G._at((d + timedelta(days=1)).date(), 8, 30))
 
 
 def approval_needed(store, day, n=APPROVAL_DAYS):
@@ -648,39 +651,32 @@ def register(app, d):
         return True
 
     def release(day):
-        """The messages to send now. Each is handed out ONCE (leased_at): a sender that dies after sending never causes a second send;
-        such a message stays 'leased' on the card for a person to look at."""
+        """The messages to send now: Lihi's morning package (+ the owner's summary) of a DAY record, once its morning has come. Every cited chat
+        (the day's and its evening's) is verified again first. Each message is handed out ONCE (leased_at)."""
         with releasing:
+            if day.endswith("-e"):
+                return []                                   # the evening's drafts travel inside the day's morning package
             rec = ds.get(day)
             if not rec or rec.get("status") != "built" or (rec.get("approval_needed") and not rec.get("approved_by")):
                 return []
             t = now()
-            if shabbat_hold(t):
-                return []
-            rewritten = False
-            for a in rec["agents"]:
-                m = next((m for m in rec["messages"] if m["id"] == "%s:%s" % (day, a["user"])), None)
-                if not m or m["state"] != "pending" or m.get("checked_at"):
-                    continue
-                if recheck(rec, a, t):
-                    m["text"], m["rewritten"] = a["text"], True
-                    if not a["text"]:
-                        m["state"] = "skipped"
-                    rewritten = True
-                m["checked_at"] = t
-            if rewritten and rec.get("approval_needed"):
-                rec["approved_by"], rec["approved_at"] = "", None          # the approval days: the owner sees the new text first
-                ds.mutate(day, lambda _old: rec)
+            if shabbat_hold(t) or t < morning_after(rec["day"]):
                 return []
             if not any(m["to_kind"] == "lihi" for m in rec["messages"]):
-                lt = lihi_text_of(rec)
+                ev = ds.get(day + "-e")
+                ev = ev if ev and ev.get("status") == "built" else None
+                for r in (rec, ev):
+                    for a in (r or {}).get("agents") or []:
+                        if a.get("text") and not a.get("checked_at"):
+                            recheck(r, a, t)
+                            a["checked_at"] = t
+                if ev:
+                    ds.mutate(day + "-e", lambda _old: ev)
+                lt = lihi_text_of(rec, ev)
                 if lt:
-                    rec["messages"].append({"id": "%s:lihi" % day, "to_kind": "lihi", "to_user": "lihi", "text": lt, "state": "pending",
-                                            "not_before": lihi_not_before(rec, t)})
+                    rec["messages"].append({"id": "%s:lihi" % day, "to_kind": "lihi", "to_user": "lihi", "text": lt, "state": "pending"})
             out = []
             for m in rec["messages"]:
-                if m.get("not_before") and t < m["not_before"]:
-                    continue
                 if m["state"] == "pending" and not m.get("leased_at"):
                     m["leased_at"] = t
                     out.append(dict(m))
@@ -769,9 +765,10 @@ def register(app, d):
         if not machine_ok():
             return deny()
         today = il_day(now())
-        out = []
-        for key in (dashboard.prev_day(today) + "-e", dashboard.prev_day(today), today, today + "-e"):
-            out += release(key)
+        out, dd = [], today
+        for _ in range(4):                                   # Friday's package leaves on Sunday: look back over the weekend
+            dd = dashboard.prev_day(dd)
+            out += release(dd)
         return no_store(jsonify({"ok": True, "day": today, "messages": out}))
 
     @app.post("/api/digest/ack")
@@ -826,7 +823,7 @@ def register(app, d):
         threading.Thread(target=build_day, args=(day, bool(body.get("force"))), daemon=True).start()
         return jsonify({"ok": True, "started": day})
 
-    app.extensions["cs"]["digest"] = {"build_day": build_day, "release": release, "due": due, "store": ds}
+    app.extensions["cs"]["digest"] = {"build_day": build_day, "release": release, "due": due, "store": ds, "log": d["log"]}
     if d.get("start_thread"):
         def loop():
             n = 0

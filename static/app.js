@@ -1253,7 +1253,8 @@
    *  - Our OWN JSON answers (also 502/504, e.g. engine_timeout) are real answers and pass straight through.
    */
   const READ_FNS = ['list', 'changes', 'watch', 'ticket', 'prefetch', 'result', 'related', 'queue', 'translate', 'translate-he', 'translate-rows', 'translate-autoreply', 'translate-out',
-    'assistant', 'apiBoot', 'apiStatus', 'apiTicket', 'apiTicketExtras', 'apiTickets', 'apiSearch', 'apiAutoReplyList', 'apiAutoCancelList', 'apiTemplates', 'apiAiNotes', 'apiAiNoteSuggestions'];
+    'assistant', 'apiBoot', 'apiStatus', 'apiTicket', 'apiTicketExtras', 'apiTickets', 'apiSearch', 'apiAutoReplyList', 'apiAutoCancelList', 'apiTemplates', 'apiAiNotes', 'apiAiNoteSuggestions',
+    'apiBotReview', 'apiBotReviewVersion'];
   const RETRY_MS = [1000, 2000, 4000, 8000, 15000, 15000];
   function isRead(path, method, body) {
     if ((method || 'POST') === 'GET') return true;
@@ -1378,7 +1379,8 @@
   // no write control is drawn for him. VIEWER_FNS mirrors engine_proxy.VIEWER_FNS (a test compares the two lists).
   function isViewer() { return !!S.me && S.me.engine_role === 'viewer'; }
   const VIEWER_FNS = ['apiBoot', 'apiStatus', 'apiTicket', 'apiTicketExtras', 'apiTicketFull', 'apiTicketLite', 'apiChanges', 'apiTickets', 'apiSearch', 'apiAutoCancelList',
-    'apiAutoReplyList', 'apiWaPhotoGet', 'apiDayStats', 'apiCancelStats', 'apiCancelReasons', 'apiBillingHealth', 'apiSaveLab'];
+    'apiAutoReplyList', 'apiWaPhotoGet', 'apiDayStats', 'apiCancelStats', 'apiCancelReasons', 'apiBillingHealth', 'apiSaveLab',
+    'apiBotReview', 'apiBotReviewVersion'];
 
   function route() {
     const r = parseHash();
@@ -8346,6 +8348,367 @@
     return { can: can, section: section };
   })();
 
+  /**
+   * "🤖 תיקון לבוט היום" (2026-12-18). Every morning a routine reviews yesterday's Dondy bot WhatsApp answers and proposes up to 3 small changes
+   * to the bot's prompt per brand (engine apiBotReview; the routine is another agent's). ONE card on the main tab of #/dash, managers + the
+   * read-only viewer. The manager reads the changes and their proofs, copies the full new prompt, pastes it into Dondy (Shopify admin, Apps,
+   * Dondy) and clicks "אישרתי + הדבקתי" (apiBotReviewDecide, managers only, never re-sent by itself). "לא מאשרת" needs a short reason.
+   * "להחזיר גרסה קודמת" only SHOWS the previous version's text with a copy button (apiBotReviewVersion, a read; no decision is written).
+   * Every record text (the customers' quotes too) goes in as text nodes only. Brands = whichever brands answer with a record; an engine without
+   * the fn (unknown fn = "unauthorized") is "לא זמין עדיין". Read every 3 minutes; a repaint only when an answer changed.
+   */
+  const BotReview = (function () {
+    const HE = {
+      title: '🤖 תיקון לבוט היום', review_of: 'סקירה של {d}', not_yet: 'לא זמין עדיין', none_yet: 'עוד אין סקירה של הבוט',
+      err: 'לא הצלחתי לטעון את {b}: {e}',
+      metric: 'טעויות בוט ל-100 שיחות:', metric_days: '({n} יום)', no_metric: 'אין עדיין מדד', trend: 'מגמה: מ-{a} עד {z}',
+      sev_critical: 'קריטיות', sev_high: 'חמורות', sev_medium: 'בינוניות', sev_low: 'קלות', one_day: '(יום אחד)', estimated: 'הערכה',
+      cat_chargeback_risk: 'סיכון הכחשה', cat_wrong_promise: 'הבטחה שגויה', cat_wrong_fact: 'עובדה שגויה', cat_missed_handoff: 'לא העביר לנציג',
+      cat_too_rigid: 'נוקשות שמביאה לביטול', cat_unanswered: 'לא ענה', cat_tone: 'טון', sev_n: 'חומרה {n}',
+      should_say: 'מה היה צריך לענות:', kind_alignment: 'יישור ראשון של הפרומפט', broken: 'נשברו {n} שאלות קבועות', judge_err: '{n} שיחות לא נבדקו (שגיאה)',
+      stats: 'נבדקו {c} שיחות, {f} ממצאים.',
+      s_proposed: 'ממתין לאישור', s_approved: 'אושר', s_rejected: 'לא אושר', s_superseded: 'הוחלף בגרסה חדשה',
+      d_approved: 'אושר והודבק ע״י {by}, {t}', d_rejected: 'לא אושר ע״י {by}, {t}', d_superseded: 'הגרסה הזאת הוחלפה בגרסה חדשה יותר', d_note: 'הסיבה:',
+      calm: 'אין תיקון היום. הבוט ענה בסדר אתמול.', checked: 'נבדקו {n} שיחות',
+      before: 'לפני', after: 'אחרי', added: 'שורה חדשה', removed: 'השורה יורדת', policy: 'לפי:', open_chat: 'פתיחת השיחה',
+      regression: 'בדיקה חוזרת: {g} מתוך {gt} שאלות קבועות עברו, {f} מתוך {ft} טעויות תוקנו.', approx: 'קירוב: נבדק על מודל מחליף, לא על המודל של דונדי',
+      copy: '📋 העתק את הפרומפט המלא', approve: '✅ אישרתי + הדבקתי', reject: '❌ לא מאשרת', prev: '↩️ להחזיר גרסה קודמת', prev_close: 'סגירת הגרסה הקודמת',
+      copied: 'הפרומפט המלא הועתק ({n} תווים). עכשיו מדביקים בדונדי (שופיפיי, אפליקציות, Dondy), שומרים, ואז ״אישרתי + הדבקתי״.',
+      copy_failed: 'ההעתקה לא עבדה. אפשר לנסות שוב.',
+      ap_title: 'לאשר את גרסה {v}?', ap_body: 'מאשרים רק אחרי שהפרומפט החדש הודבק ונשמר בדונדי.',
+      rj_title: 'למה לא מאשרת?', rj_label: 'סיבה קצרה (הבדיקה של מחר קוראת אותה)', rj_short: 'צריך לכתוב סיבה קצרה, בין 2 ל-300 תווים.',
+      saved_ap: 'נשמר: גרסה {v} אושרה.', saved_rj: 'נשמר: גרסה {v} לא אושרה.',
+      e_already: 'כבר הוחלט על הגרסה הזאת. טוען את המצב העדכני.', e_latest: 'יש כבר גרסה חדשה יותר. טוען אותה.', e_notfound: 'הגרסה לא נמצאה במנוע.',
+      e_unknown: 'לא בטוח שההחלטה נשמרה. בודק מחדש, לא ללחוץ שוב.', e_fail: 'לא נשמר: {e}', e_note: 'הסיבה צריכה להיות בין 2 ל-300 תווים.',
+      prev_title: 'הפרומפט של גרסה {v} (הקודמת). כדי לחזור אליה מעתיקים ומדביקים בדונדי.', prev_copy: '📋 העתק את הגרסה הקודמת', prev_loading: 'טוען את הגרסה הקודמת…',
+      prev_err: 'לא הצלחתי לטעון את הגרסה הקודמת: {e}', prev_copied: 'הגרסה הקודמת הועתקה ({n} תווים).',
+      questions: 'שאלות לגיא', history: 'גרסאות קודמות ({n})', h_row: 'גרסה {v} · {d} · {s}', h_changes: '{n} שינויים'
+    };
+    const EN = {
+      title: '🤖 Today\'s bot fix', review_of: 'review of {d}', not_yet: 'Not available yet', none_yet: 'No bot review yet',
+      err: 'Could not load {b}: {e}',
+      metric: 'Bot mistakes per 100 chats:', metric_days: '({n} days)', no_metric: 'No metric yet', trend: 'trend: from {a} to {z}',
+      sev_critical: 'critical', sev_high: 'high', sev_medium: 'medium', sev_low: 'low', one_day: '(1 day)', estimated: 'estimate',
+      cat_chargeback_risk: 'chargeback risk', cat_wrong_promise: 'wrong promise', cat_wrong_fact: 'wrong fact', cat_missed_handoff: 'no hand-off to a person',
+      cat_too_rigid: 'too rigid, pushes a cancel', cat_unanswered: 'did not answer', cat_tone: 'tone', sev_n: 'severity {n}',
+      should_say: 'What it should have said:', kind_alignment: 'First alignment of the prompt', broken: '{n} fixed questions broke', judge_err: '{n} chats not checked (error)',
+      stats: '{c} chats checked, {f} findings.',
+      s_proposed: 'waiting for approval', s_approved: 'approved', s_rejected: 'not approved', s_superseded: 'replaced by a newer version',
+      d_approved: 'Approved and pasted by {by}, {t}', d_rejected: 'Not approved by {by}, {t}', d_superseded: 'This version was replaced by a newer one', d_note: 'Reason:',
+      calm: 'No fix today. The bot answered fine yesterday.', checked: '{n} chats checked',
+      before: 'Before', after: 'After', added: 'new line', removed: 'line removed', policy: 'Per:', open_chat: 'Open the chat',
+      regression: 'Re-check: {g} of {gt} fixed questions passed, {f} of {ft} mistakes fixed.', approx: 'Approximate: checked on a stand-in model, not on Dondy\'s model',
+      copy: '📋 Copy the full prompt', approve: '✅ Approved + pasted', reject: '❌ Not approving', prev: '↩️ Back to the previous version', prev_close: 'Close the previous version',
+      copied: 'The full prompt was copied ({n} characters). Paste it in Dondy (Shopify, Apps, Dondy), save, then "Approved + pasted".',
+      copy_failed: 'Copy did not work. Try again.',
+      ap_title: 'Approve version {v}?', ap_body: 'Approve only after the new prompt was pasted and saved in Dondy.',
+      rj_title: 'Why not approve?', rj_label: 'A short reason (tomorrow\'s review reads it)', rj_short: 'Write a short reason, 2 to 300 characters.',
+      saved_ap: 'Saved: version {v} approved.', saved_rj: 'Saved: version {v} not approved.',
+      e_already: 'This version was already decided. Loading the current state.', e_latest: 'There is a newer version already. Loading it.', e_notfound: 'The version was not found in the engine.',
+      e_unknown: 'Not sure the decision was saved. Checking again, do not click again.', e_fail: 'Not saved: {e}', e_note: 'The reason must be 2 to 300 characters.',
+      prev_title: 'The prompt of version {v} (the previous one). To go back, copy it and paste it in Dondy.', prev_copy: '📋 Copy the previous version', prev_loading: 'Loading the previous version…',
+      prev_err: 'Could not load the previous version: {e}', prev_copied: 'The previous version was copied ({n} characters).',
+      questions: 'Questions for Guy', history: 'Earlier versions ({n})', h_row: 'version {v} · {d} · {s}', h_changes: '{n} changes'
+    };
+    const L = LANG === 'en' ? EN : HE;
+    const NOT_DEPLOYED = ['unauthorized', 'forbidden_fn', 'unknown_fn', 'bad_fn'];     // an engine without the fn answers like any unknown fn
+    const SEV_ORDER = ['critical', 'high', 'medium', 'low'];
+    const REFRESH_MS = 180000;
+    const st = { el: null, per: {}, sig: '', busy: false, at: 0, prev: {}, msg: {}, acting: {}, histOpen: {}, gen: 0, again: false };
+    function f(k, v) { let s = L[k] || k; Object.keys(v || {}).forEach(function (x) { s = s.split('{' + x + '}').join(v[x]); }); return s; }
+    function can() { return !!(S.me && (S.me.can_manage_users || isViewer())); }
+    function brands() {
+      const seen = {}, out = [];
+      (S.me.brands || []).concat(viewBrands()).forEach(function (b) { if (b && b.id && b.connected !== false && !seen[b.id]) { seen[b.id] = 1; out.push(b.id); } });
+      return out;
+    }
+    function canDecide(b) { return !!S.me && !isViewer() && !roBrand(b) && (S.me.engine_role === 'admin' || S.me.engine_role === 'user-manager'); }
+    function num(x) { return typeof x === 'number' && isFinite(x) ? String(Math.round(x * 10) / 10) : '—'; }
+    function T(x) { return h('bdi', { dir: 'ltr', class: 't', text: String(x) }); }
+    function dayLabel(day) { return /^\d{4}-\d{2}-\d{2}/.test(day || '') ? day.slice(8, 10) + '/' + day.slice(5, 7) : ''; }
+    function atLabel(v) {
+      let d = null;
+      if (typeof v === 'number' && isFinite(v)) d = new Date(v < 1e12 ? v * 1000 : v);
+      else if (typeof v === 'string' && v) d = new Date(v);
+      if (!d || isNaN(d.getTime())) return '';
+      try { return d.toLocaleString(LANG === 'en' ? 'en-GB' : 'he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
+    }
+    function who(u) {
+      if (!u) return '—';
+      if (S.me && S.me.user && u === S.me.user.username) return S.me.user.display_name || u;
+      return u;
+    }
+    function sevName(k) { return L['sev_' + k] || String(k); }
+    // severity: bot_review.py writes 1 (chargeback risk, the worst) .. 6 (tone); older words still read
+    function sevClass(k) { return k === 1 || k === 2 || k === 'critical' || k === 'high' ? 'bad' : k === 3 || k === 4 || k === 'medium' ? 'br-warn' : 'outline'; }
+    function hasPrev(rec) { const v = rec.prevVersion; return v !== null && v !== undefined && v !== '' && v !== 0 && String(v) !== String(rec.version); }
+    function spark(series) {
+      const pts = (series || []).map(function (p) { return p && typeof p.per100 === 'number' && isFinite(p.per100) ? p.per100 : null; }).filter(function (v) { return v !== null; });
+      if (pts.length < 2) return null;
+      const W = 90, H = 22, mx = Math.max.apply(null, pts), mn = Math.min.apply(null, pts), span = (mx - mn) || 1;
+      const NS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('width', W); svg.setAttribute('height', H);
+      svg.setAttribute('class', 'br-spark'); svg.setAttribute('aria-hidden', 'true');
+      const pl = document.createElementNS(NS, 'polyline');
+      pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', 'currentColor'); pl.setAttribute('stroke-width', '1.5');
+      // drawn left to right in time on purpose (a chart, not text): dir=ltr on the wrapper
+      pl.setAttribute('points', pts.map(function (v, i) { return (i * (W - 2) / (pts.length - 1) + 1).toFixed(1) + ',' + (H - 2 - (v - mn) * (H - 4) / span).toFixed(1); }).join(' '));
+      svg.appendChild(pl);
+      return { svg: svg, a: pts[0], z: pts[pts.length - 1] };
+    }
+    function metricLine(rec) {
+      const m = rec && rec.metric;
+      const tot = m && m.per100 && typeof m.per100.total === 'number' && isFinite(m.per100.total) ? m.per100.total : null;
+      if (tot === null) return h('div', { class: 'br-metric muted', 'data-test': 'br-metric', 'data-none': '1', text: L.no_metric });
+      const line = h('div', { class: 'br-metric', 'data-test': 'br-metric' },
+        h('span', { text: L.metric + ' ' }), h('b', { class: 'br-num', 'data-test': 'br-metric-total' }, T(num(tot))), ' ',
+        h('span', { class: 'muted small', text: m.days === 1 ? L.one_day : f('metric_days', { n: typeof m.days === 'number' ? m.days : 14 }) }),
+        m.estimated ? h('span', { class: 'chip outline', 'data-test': 'br-estimated', text: L.estimated }) : null);
+      const bs = (m.per100 && m.per100.bySeverity && typeof m.per100.bySeverity === 'object') ? m.per100.bySeverity : {};
+      const keys = SEV_ORDER.filter(function (k) { return k in bs; }).concat(Object.keys(bs).filter(function (k) { return SEV_ORDER.indexOf(k) < 0; }));
+      if (keys.length) line.append(h('span', { class: 'br-sev small', 'data-test': 'br-metric-sev' }, keys.map(function (k, i) {
+        return [i ? ' · ' : null, h('span', { 'data-sev': k }, h('bdi', { text: sevName(k) }), ' ', T(num(bs[k])))];
+      })));
+      const sp = spark(m.series);
+      if (sp) line.append(h('span', { class: 'br-trend small muted', 'data-test': 'br-trend' }, h('span', { dir: 'ltr', class: 'br-spark-wrap' }, sp.svg), ' ',
+        h('span', { text: f('trend', { a: '⁦' + num(sp.a) + '⁩', z: '⁦' + num(sp.z) + '⁩' }) })));
+      return line;
+    }
+    function changeItem(b, c, i) {
+      const sev = typeof c.severity === 'string' || typeof c.severity === 'number' ? c.severity : '';
+      const lbl = (c.category && L['cat_' + c.category]) || (typeof sev === 'number' ? f('sev_n', { n: sev }) : sev ? sevName(sev) : '');
+      const why = h('div', { class: 'br-why' }, lbl ? h('span', { class: 'chip ' + sevClass(sev), 'data-test': 'br-sev', 'data-sev': String(sev), text: lbl }) : null, ' ',
+        c.root ? h('b', { dir: 'auto', text: String(c.root) }) : null, c.root && c.why ? ' · ' : null, c.why ? h('span', { dir: 'auto', text: String(c.why) }) : null);
+      const before = typeof c.before === 'string' ? c.before : '', after = typeof c.after === 'string' ? c.after : '';
+      const diff = h('div', { class: 'br-diff', 'data-test': 'br-diff' },
+        h('div', { class: 'br-before', 'data-test': 'br-before' }, h('span', { class: 'br-lbl', text: L.before }),
+          before ? h('div', { class: 'br-txt', dir: 'auto', text: before }) : h('div', { class: 'br-txt muted', text: '(' + L.added + ')' })),
+        h('div', { class: 'br-after', 'data-test': 'br-after' }, h('span', { class: 'br-lbl', text: L.after }),
+          after ? h('div', { class: 'br-txt', dir: 'auto', text: after }) : h('div', { class: 'br-txt muted', text: '(' + L.removed + ')' })));
+      const proofs = (Array.isArray(c.proofs) ? c.proofs : []).filter(function (p) { return p && typeof p === 'object'; }).slice(0, 3);
+      return h('li', { class: 'br-change', 'data-test': 'br-change', 'data-id': String(c.id || i) }, why, diff,
+        c.policyRef ? h('div', { class: 'muted small br-policy' }, L.policy + ' ', h('bdi', { text: String(c.policyRef) })) : null,
+        proofs.length ? h('ul', { class: 'br-proofs', 'data-test': 'br-proofs' }, proofs.map(function (p) {
+          const tid = typeof p.ticketId === 'string' ? p.ticketId : '';
+          return h('li', { class: 'br-proof', 'data-test': 'br-proof' },
+            h('blockquote', { class: 'br-quote', dir: 'auto', 'data-test': 'br-quote', text: String(p.quote || '') }),
+            p.should_say ? h('div', { class: 'br-should small', 'data-test': 'br-should' }, h('span', { class: 'muted', text: L.should_say + ' ' }),
+              h('span', { dir: 'auto', text: String(p.should_say) })) : null,
+            h('div', { class: 'br-proof-meta small muted' },
+              tid ? h('a', { href: '#/b/' + encodeURIComponent(b) + '/t/' + encodeURIComponent(tid), 'data-test': 'br-proof-link', text: L.open_chat }) : null,
+              p.chatName ? [tid ? ' · ' : null, h('bdi', { text: String(p.chatName) })] : null,
+              atLabel(p.at) ? [' · ', T(atLabel(p.at))] : null));
+        })) : null);
+    }
+    function decidedLine(rec) {
+      if (rec.status === 'approved' || rec.status === 'rejected') {
+        const k = rec.status === 'approved' ? 'd_approved' : 'd_rejected';
+        const box = h('div', { class: 'br-decided ' + (rec.status === 'approved' ? 'ok' : 'no'), role: 'status', 'data-test': 'br-decided', 'data-status': rec.status },
+          h('span', { text: f(k, { by: who(rec.decided_by), t: atLabel(rec.decided_at) || '—' }) }));
+        if (rec.note) box.append(h('div', { class: 'small' }, L.d_note + ' ', h('span', { dir: 'auto', 'data-test': 'br-note', text: String(rec.note) })));
+        return box;
+      }
+      if (rec.status === 'superseded') return h('div', { class: 'br-decided', role: 'status', 'data-test': 'br-decided', 'data-status': 'superseded', text: L.d_superseded });
+      return null;
+    }
+    function say(b, c, t) { st.msg[b] = { c: c, t: t }; paint(); }
+    function chars(x) { return Array.from(String(x || '')).length; }       // characters as a person counts them (an emoji is one)
+    async function copyPrompt(b, rec) {
+      const ok = await copyText(String(rec.promptText || ''));
+      say(b, ok ? 'ok' : 'bad', ok ? f('copied', { n: chars(rec.promptText) }) : L.copy_failed);
+    }
+    async function decide(b, rec, decision) {
+      if (st.acting[b]) return;
+      let note = '';
+      if (decision === 'approved') {
+        if (!await confirmDlg({ title: f('ap_title', { v: String(rec.version) }), body: L.ap_body, ok: L.approve })) return;
+      } else {
+        const ta = h('textarea', { class: 'br-reason', rows: '3', maxlength: '300', dir: 'auto', 'aria-label': L.rj_label, placeholder: L.rj_label, 'data-test': 'br-reason' });
+        setTimeout(function () { ta.focus(); }, 50);
+        if (!await confirmDlg({ title: L.rj_title, extra: ta, ok: L.reject, danger: true })) return;
+        note = ta.value.trim();
+        if (note.length < 2 || note.length > 300) { say(b, 'bad', L.rj_short); return; }
+      }
+      st.acting[b] = true; st.msg[b] = null; paint();
+      let r;
+      try { r = await engine('apiBotReviewDecide', note ? { version: rec.version, decision: decision, note: note } : { version: rec.version, decision: decision }, b); } catch (e) { r = null; }
+      st.acting[b] = false;
+      if (r && r.ok) {
+        const cur = st.per[b] && st.per[b].latest;
+        if (cur && String(cur.version) === String(rec.version)) Object.assign(cur, { status: decision, decided_by: S.me.user && S.me.user.username, decided_at: new Date().toISOString(), note: note });
+        st.sig = ''; st.gen++;                                          // a read that started before this decision is never painted (Codex 2026-12-18)
+        say(b, 'ok', f(decision === 'approved' ? 'saved_ap' : 'saved_rj', { v: String(rec.version) }));
+        load(true);
+        return;
+      }
+      const e = r && r.error;
+      const t = e === 'already_decided' ? L.e_already : e === 'not_latest' ? L.e_latest : e === 'not_found' ? L.e_notfound : e === 'bad_note' ? L.e_note
+        : (!r || e === 'server_restarted' || e === 'engine_timeout' || e === 'engine_unreachable' || e === 'engine_bad_response') ? L.e_unknown
+        : f('e_fail', { e: (r && (r.msg || r.error)) || '?' });
+      say(b, 'bad', t);
+      if (e === 'already_decided' || e === 'not_latest' || !r || t === L.e_unknown) load(true);
+    }
+    async function togglePrev(b, rec) {
+      if (st.prev[b] && st.prev[b].version === rec.prevVersion) { delete st.prev[b]; paint(); return; }
+      const v = rec.prevVersion;
+      st.prev[b] = { version: v, state: 'loading' }; paint();
+      let r;
+      try { r = await engine('apiBotReviewVersion', { version: v }, b); } catch (e) { r = null; }
+      if (!st.prev[b] || st.prev[b].version !== v) return;          // closed meanwhile
+      const x = r && r.ok ? (r.record && typeof r.record === 'object' ? r.record : r.latest && typeof r.latest === 'object' ? r.latest : r) : null;
+      st.prev[b] = x && typeof x.promptText === 'string' ? { version: v, state: 'ok', text: x.promptText }
+        : { version: v, state: 'err', err: (r && (r.msg || r.error)) || '?' };
+      paint();
+    }
+    function prevBox(b) {
+      const p = st.prev[b];
+      if (!p) return null;
+      const box = h('div', { class: 'br-prev', 'data-test': 'br-prev', 'data-state': p.state });
+      if (p.state === 'loading') box.append(h('div', { class: 'muted small', text: L.prev_loading }));
+      else if (p.state === 'err') box.append(h('div', { class: 'dg-err', role: 'alert', text: f('prev_err', { e: p.err }) }));
+      else {
+        const btn = h('button', { type: 'button', class: 'btn small', 'data-test': 'br-prev-copy', text: L.prev_copy });
+        btn.addEventListener('click', async function () { const ok = await copyText(p.text); say(b, ok ? 'ok' : 'bad', ok ? f('prev_copied', { n: chars(p.text) }) : L.copy_failed); });
+        box.append(h('div', { class: 'br-prev-head' }, h('span', { class: 'small', text: f('prev_title', { v: String(p.version) }) }), btn),
+          h('pre', { class: 'br-prompt', dir: 'auto', 'data-test': 'br-prev-text', text: p.text }));
+      }
+      return box;
+    }
+    function buttons(b, rec, hasChanges) {
+      if (!canDecide(b) || !hasChanges || rec.status === 'superseded') return null;
+      const row = h('div', { class: 'br-btns', 'data-test': 'br-btns' });
+      const busy = !!st.acting[b];
+      if (rec.status === 'proposed' || rec.status === 'approved') {
+        const c = h('button', { type: 'button', class: 'btn small', 'data-test': 'br-copy', text: L.copy, disabled: typeof rec.promptText !== 'string' || !rec.promptText });
+        c.addEventListener('click', function () { copyPrompt(b, rec); });
+        row.append(c);
+      }
+      if (rec.status === 'proposed') {
+        const a = h('button', { type: 'button', class: 'btn small primary', 'data-test': 'br-approve', text: L.approve, disabled: busy });
+        a.addEventListener('click', function () { decide(b, rec, 'approved'); });
+        const r = h('button', { type: 'button', class: 'btn small', 'data-test': 'br-reject', text: L.reject, disabled: busy });
+        r.addEventListener('click', function () { decide(b, rec, 'rejected'); });
+        row.append(a, r);
+      }
+      if (hasPrev(rec)) {
+        const open = !!(st.prev[b] && st.prev[b].version === rec.prevVersion);
+        const p = h('button', { type: 'button', class: 'btn small ghost', 'data-test': 'br-prev-btn', 'aria-expanded': open ? 'true' : 'false', text: open ? L.prev_close : L.prev });
+        p.addEventListener('click', function () { togglePrev(b, rec); });
+        row.append(p);
+      }
+      return row;
+    }
+    function historyBox(b, hist, latest) {
+      const rows = (hist || []).filter(function (x) { return x && typeof x === 'object' && String(x.version) !== String(latest.version); });
+      if (!rows.length) return null;
+      const d = h('details', { class: 'br-hist small', 'data-test': 'br-history' });
+      if (st.histOpen[b]) d.open = true;
+      d.addEventListener('toggle', function () { st.histOpen[b] = d.open; });
+      d.append(h('summary', { text: f('history', { n: rows.length }) }), h('ul', null, rows.slice(0, 30).map(function (x) {
+        const s = L['s_' + x.status] || String(x.status || '');
+        return h('li', { 'data-test': 'br-history-row' }, f('h_row', { v: String(x.version), d: atLabel(x.created_at) || '—', s: s }),
+          x.decided_by ? [' · ', h('bdi', { text: who(x.decided_by) })] : null,
+          typeof x.changesCount === 'number' ? ' · ' + f('h_changes', { n: x.changesCount }) : null,
+          x.note ? [' · ', h('span', { dir: 'auto', text: String(x.note) })] : null);
+      })));
+      return d;
+    }
+    function brandBlock(b, x) {
+      const rec = x.latest;
+      const changes = (Array.isArray(rec.changes) ? rec.changes : []).filter(function (c) { return c && typeof c === 'object'; }).slice(0, 10);   // the routine sends ≤3; more are shown, never hidden (she approves the whole prompt)
+      const status = ['proposed', 'approved', 'rejected', 'superseded'].indexOf(rec.status) >= 0 ? rec.status : 'proposed';
+      const chipC = status === 'approved' ? 'ok' : status === 'rejected' ? 'bad' : status === 'proposed' ? 'br-warn' : 'outline';
+      const el = h('article', { class: 'br-brand', 'data-test': 'br-brand', 'data-brand': b, 'data-status': status, 'data-changes': String(changes.length) },
+        h('div', { class: 'br-head' }, h('h3', null, h('span', null, L.title + ' — ', h('bdi', { text: brandName(b) }))),
+          rec.reviewDate ? h('span', { class: 'muted small', 'data-test': 'br-day' }, f('review_of', { d: '' }), T(dayLabel(rec.reviewDate))) : null,
+          changes.length ? h('span', { class: 'chip ' + chipC, 'data-test': 'br-status', text: L['s_' + status] }) : null,
+          rec.kind === 'alignment' ? h('span', { class: 'chip outline', 'data-test': 'br-kind', text: L.kind_alignment }) : null),
+        metricLine(rec));
+      if (!changes.length) {
+        el.append(h('div', { class: 'br-calm', role: 'status', 'data-test': 'br-calm', text: L.calm }));
+        const n = rec.stats && typeof rec.stats.chatsReviewed === 'number' ? rec.stats.chatsReviewed : null;
+        if (n !== null) el.append(h('div', { class: 'muted small', text: f('checked', { n: n }) }));
+      } else {
+        const dl = decidedLine(rec);
+        const btns = buttons(b, Object.assign({}, rec, { status: status }), true);
+        if (dl) el.append(dl);
+        if (btns) el.append(btns);                                   // the main action at the top of the card, no scrolling
+        const m = st.msg[b];
+        if (m) el.append(h('div', { class: 'br-msg ' + m.c, role: m.c === 'bad' ? 'alert' : 'status', 'data-test': 'br-msg', text: m.t }));
+        el.append(prevBox(b) || '');
+        el.append(h('ol', { class: 'br-changes', 'data-test': 'br-changes' }, changes.map(function (c, i) { return changeItem(b, c, i); })));
+        const g = rec.regression;
+        if (g && typeof g === 'object') {
+          const has = typeof g.goldTotal === 'number' && typeof g.failTotal === 'number';
+          el.append(h('div', { class: 'br-reg small', 'data-test': 'br-regression' },
+            has ? h('span', { text: f('regression', { g: num(g.goldPass), gt: num(g.goldTotal), f: num(g.failFixed), ft: num(g.failTotal) }) + ' ' }) : null,
+            h('span', { class: 'muted', 'data-test': 'br-approx', text: L.approx }), g.model ? [' (', T(String(g.model)), ')'] : null,
+            Array.isArray(g.broken) && g.broken.length ? h('div', { class: 'br-bad', 'data-test': 'br-broken', text: f('broken', { n: g.broken.length }) }) : null));
+        }
+        const sx = rec.stats || {};
+        if (typeof sx.chatsReviewed === 'number') el.append(h('div', { class: 'muted small', 'data-test': 'br-stats' },
+          f('stats', { c: sx.chatsReviewed, f: typeof sx.findings === 'number' ? sx.findings : '—' }),
+          sx.judgeErrors ? ' ' + f('judge_err', { n: sx.judgeErrors }) : null));
+      }
+      const q = (Array.isArray(rec.questionsForGuy) ? rec.questionsForthe owner : []).filter(function (s) { return typeof s === 'string' && s.trim(); });
+      if (q.length) el.append(h('div', { class: 'br-q', 'data-test': 'br-questions' }, h('div', { class: 'small muted', text: L.questions }),
+        h('ul', null, q.map(function (s) { return h('li', { dir: 'auto', text: s }); }))));
+      el.append(historyBox(b, x.history, rec) || '');
+      return el;
+    }
+    function paint() {
+      const el = st.el;
+      if (!el) return;
+      clear(el);
+      const ids = Object.keys(st.per);
+      const withRec = ids.filter(function (b) { return st.per[b].state === 'ok' && st.per[b].latest; });
+      const errs = ids.filter(function (b) { return st.per[b].state === 'error'; });
+      const answered = ids.filter(function (b) { return st.per[b].state === 'ok'; });
+      el.hidden = !!ids.length && ids.every(function (b) { return st.per[b].state === 'forbidden'; });
+      if (!withRec.length) el.append(h('h3', { text: L.title }));
+      if (!ids.length) { el.append(h('div', { class: 'skeleton' })); return; }
+      withRec.forEach(function (b) { el.append(brandBlock(b, st.per[b])); });
+      errs.forEach(function (b) { el.append(h('div', { class: 'dg-err', role: 'alert', 'data-test': 'br-err', text: f('err', { b: brandName(b), e: st.per[b].err }) })); });
+      if (!withRec.length && !errs.length) {
+        const absent = !answered.length;
+        el.append(h('div', { class: 'br-calm muted', role: 'status', 'data-test': absent ? 'br-not-yet' : 'br-none', text: absent ? L.not_yet : L.none_yet }));
+      }
+    }
+    async function loadBrand(b) {
+      let r;
+      try { r = await engine('apiBotReview', {}, b); } catch (e) { r = null; }
+      if (!r) return { state: 'error', err: '?' };
+      if (r.ok) return { state: 'ok', latest: r.latest && typeof r.latest === 'object' ? r.latest : null, history: Array.isArray(r.history) ? r.history : [] };
+      if (NOT_DEPLOYED.indexOf(r.error) >= 0) return { state: 'absent' };
+      if (r.error === 'forbidden_role' || r.error === 'forbidden_brand' || r.error === 'not_connected') return { state: 'forbidden' };
+      return { state: 'error', err: r.msg || r.error || '?' };
+    }
+    async function load(force) {
+      if (!can()) return;
+      if (st.busy) { if (force) st.again = true; return; }          // a forced read during a read runs right after it, never dropped
+      if (!force && Date.now() - st.at < REFRESH_MS) return;
+      st.busy = true; st.at = Date.now();
+      const gen = st.gen, list = brands();
+      let res;
+      try { res = await Promise.all(list.map(loadBrand)); } finally { st.busy = false; }
+      if (gen !== st.gen || st.again) { st.again = false; load(true); return; }   // stale: started before a decision / a newer read was asked
+      const per = {};
+      list.forEach(function (b, i) { per[b] = res[i]; });
+      const sig = JSON.stringify(per);
+      if (sig === st.sig) return;                                   // unchanged answers = zero rendering
+      st.sig = sig; st.per = per;
+      paint();
+    }
+    /** ONE element, built once; the board calls this on every repaint. */
+    function section() {
+      if (!st.el) { st.el = h('section', { class: 'dash-card br-card', id: 'dash-botreview', 'data-test': 'botreview', 'aria-live': 'polite' }); paint(); load(true); }
+      else { if (!st.el.firstChild) paint(); load(false); }
+      return st.el;
+    }
+    return { can: can, section: section };
+  })();
+
   const Dash = (function () {
     const HE = {
       title: 'לוח מנהלים', day: 'יום', d7: '7 ימים', d30: '30 ימים', updated: 'עודכן', loading: 'טוען…',
@@ -9581,6 +9944,7 @@
       p.append(Sla.section());
       if (Quality.can()) p.append(Quality.summary());
       if (Digest.can()) p.append(Digest.section(st.date || ''));    // the end-of-day messages to the team (Owner, 2026-12-17)
+      if (BotReview.can()) p.append(BotReview.section());          // "🤖 תיקון לבוט היום" (2026-12-18): the Dondy bot's daily prompt fix
       p.append(liveStrip());
       // MORE ("נתונים נוספים") — moved here, nothing deleted: cancellations, why customers cancel, billing health, sources, KPIs vs the market,
       // work time / activity per agent, the heat map, the pies; then the sales table, the AI notes and the system requests (their own containers).

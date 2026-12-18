@@ -34,6 +34,11 @@ WORK_ROLES = ("agent", "admin")
 READ_ROLES = ("agent", "admin", "viewer")      # reads of tickets / lists: the read-only viewer (the owner 2026-11-09) may call exactly these
 ADMIN_ONLY = ("admin",)
 STATS_ROLES = ("admin", "viewer")              # the dashboards' numbers: admin + the read-only viewer
+MANAGER_ROLES = ("admin", "user-manager")      # the bot-review decision (2026-12-18): the managers, never an agent or the viewer
+BOT_REVIEW_READ_ROLES = ("admin", "user-manager", "viewer")
+BOT_REVIEW_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$")
+BOT_REVIEW_DECISIONS = ("approved", "rejected")
+BOT_REVIEW_NOTE_MAX = 300
 
 # apiKachingAction: the actions and their own fields (strings; the engine parses and range-checks them).
 KACHING_ACTIONS = ("pause", "resume", "reactivate", "skip", "unskip", "reschedule", "add_discount", "add_line", "update_line", "remove_line",
@@ -138,6 +143,12 @@ FN_TABLE = {
     # routine's admin job and is NOT reachable from the browser.
     "apiSaveLab": (STATS_ROLES, ()),
     "apiSaveLabArm": (ADMIN_ONLY, ("armId", "action")),
+    # 2026-12-18 "🤖 תיקון לבוט היום" (main tab of the managers' board): the morning routine's review of yesterday's Dondy bot answers, ≤3 prompt
+    # changes per brand. Reads: managers + the read-only viewer. The decision ("I approved + pasted it into Dondy" / "not approved" + a reason):
+    # managers only, never the viewer (here, in VIEWER_FNS and in the engine). version = the engine's own id (int or short string).
+    "apiBotReview": (BOT_REVIEW_READ_ROLES, ()),
+    "apiBotReviewVersion": (BOT_REVIEW_READ_ROLES, ("version",)),
+    "apiBotReviewDecide": (MANAGER_ROLES, ("version", "decision", "note")),
 }
 
 # Server-internal only (phase 5 assistant): never reachable from the browser route, only via call(internal=True).
@@ -172,7 +183,7 @@ SETTINGS_VALUES = {"DRY_RUN": ("on", "off"), "KACHING_WRITES": ("on", "off"), "A
 # this literal is the second, independent statement of the same thing - the import below refuses to start if they ever disagree.
 VIEWER_FNS = frozenset(("apiBoot", "apiStatus", "apiTicket", "apiTicketExtras", "apiTicketFull", "apiTicketLite", "apiChanges", "apiTickets", "apiSearch",
                         "apiAutoCancelList", "apiAutoReplyList", "apiWaPhotoGet", "apiDayStats", "apiCancelStats", "apiCancelReasons", "apiBillingHealth",
-                        "apiSaveLab"))
+                        "apiSaveLab", "apiBotReview", "apiBotReviewVersion"))
 _in_tables = frozenset(fn for fn, (roles, _k) in dict(FN_TABLE, **INTERNAL_FNS).items() if "viewer" in roles)
 if _in_tables != VIEWER_FNS:
     raise RuntimeError("viewer role drift between FN_TABLE/INTERNAL_FNS and VIEWER_FNS: %s" % sorted(_in_tables ^ VIEWER_FNS))
@@ -213,7 +224,8 @@ READ_FNS = frozenset(("apiBoot", "apiChanges", "apiTicket", "apiTicketFull", "ap
                       "apiStatus", "apiAutoReplyList", "apiAutoCancelList", "apiKnowledge", "apiCustomerLookup",
                       "apiResult", "apiTicketLite", "apiDayStats", "apiTemplates", "apiAiNotes", "apiWaPhotoGet",
                       "apiKachingContract", "apiKachingVariants", "apiOrderEditState", "apiSubCancelPreview", "apiSubPausePreview", "apiSubDiscountPreview", "apiSaleCandidates", "apiSaleMine", "apiSaleProof", "apiSaleList",
-                      "apiSaleSuggestions", "apiAiNoteSuggestions", "apiCancelStats", "apiCancelReasons", "apiBillingHealth", "apiSaveLab"))   # apiResult is a read: it must NEVER enter write resolution (that recursed)
+                      "apiSaleSuggestions", "apiAiNoteSuggestions", "apiCancelStats", "apiCancelReasons", "apiBillingHealth", "apiSaveLab",
+                      "apiBotReview", "apiBotReviewVersion"))   # apiResult is a read: it must NEVER enter write resolution (that recursed)
 READ_RETRY_DELAYS_S = (1.5, 3.0)
 # Measured live (2026-10-05): many of these HTML answers come after 9-44 s of engine work. Retrying THOSE tripled
 # the time a server thread was held (70-110 s), the 16 threads ran out, Render's health check timed out and the
@@ -459,6 +471,12 @@ def clean_args(fn, args, table=None):
                     raise ProxyError("bad_request", 400)
                 out[k] = v
                 continue
+            if k == "version" and fn in ("apiBotReviewVersion", "apiBotReviewDecide"):
+                # the engine's own version id, passed in the type the record gave it (int >= 0 or a short id string)
+                if isinstance(v, bool) or not ((isinstance(v, int) and 0 <= v < 10 ** 12) or (isinstance(v, str) and BOT_REVIEW_VERSION_RE.match(v))):
+                    raise ProxyError("bad_request", 400)
+                out[k] = v
+                continue
             if k in ("override", "fresh", "followup", "undo", "unlink", "fileClaimOk"):
                 if v is True:
                     out[k] = True
@@ -545,6 +563,19 @@ def clean_args(fn, args, table=None):
         out = _clean_cancel_stats(out)
     if fn == "apiSaveLabArm" and (not SAVE_LAB_ARM_RE.match(out.get("armId", "")) or out.get("action") not in SAVE_LAB_ACTIONS):
         raise ProxyError("bad_request", 400)
+    if fn in ("apiBotReviewVersion", "apiBotReviewDecide") and "version" not in out:
+        raise ProxyError("bad_request", 400)
+    if fn == "apiBotReviewDecide":
+        # approved = "I pasted it into Dondy"; rejected must say why in a few words (the routine reads it the next morning)
+        if out.get("decision") not in BOT_REVIEW_DECISIONS:
+            raise ProxyError("bad_request", 400)
+        note = out.get("note", "").strip()
+        if len(note) > BOT_REVIEW_NOTE_MAX or (out["decision"] == "rejected" and len(note) < 2):
+            raise ProxyError("bad_note", 400)
+        if note:
+            out["note"] = note
+        else:
+            out.pop("note", None)
     if fn == "apiBillingHealth" and "period" in out and out["period"] not in BILLING_PERIODS:
         raise ProxyError("bad_request", 400)
     if fn == "apiAutoCancelReject" and not (2 <= len(out.get("note", "").strip()) <= 300):
@@ -607,7 +638,8 @@ def http_transport(session=None):
 # Every engine reply is checked against the shape its fn must have BEFORE anything uses or caches it. A bare
 # {"ok":true} (doGet) once rendered "no tickets" over ~280 open ones, cached empty knowledge, and would have shown
 # "sent" for a send that never happened. An invalid reply is treated exactly like Google's HTML page.
-LEGIT_BARE = frozenset(("apiMarkHandled", "apiClose", "apiNote", "apiAutoReplyReview", "apiAiNoteDelete", "apiSaleSuggestDismiss"))   # their real reply IS {ok:true}
+LEGIT_BARE = frozenset(("apiMarkHandled", "apiClose", "apiNote", "apiAutoReplyReview", "apiAiNoteDelete", "apiSaleSuggestDismiss",
+                        "apiBotReviewDecide"))   # their real reply IS {ok:true}
 
 
 def _tid_ok(r, key, tid):
@@ -673,6 +705,37 @@ def _save_lab_ok(r, a):
     if r.get("brand") is not None and r.get("brand") != a.get("brand"):
         return False
     return all(isinstance(g, dict) for g in r["segments"])
+
+
+def _bot_review_version_out_ok(v):
+    """A version as the engine names it: int in range or a non-empty string of at most 80 characters (Codex 2026-12-18: bounded on the way out
+    too; NOT the argument charset, so an unforeseen id format still shows the review and only the decision is refused)."""
+    return not isinstance(v, bool) and ((isinstance(v, int) and 0 <= v < 10 ** 12) or (isinstance(v, str) and 1 <= len(v) <= 80))
+
+
+def _bot_review_rec_ok(rec, brand):
+    """One bot-review record (2026-12-18 contract): never another brand's, and the fields the card draws have their types."""
+    if not isinstance(rec, dict) or not _bot_review_version_out_ok(rec.get("version")):
+        return False
+    if rec.get("brand") is not None and rec.get("brand") != brand:
+        return False
+    return (isinstance(rec.get("changes", []), list) and all(isinstance(c, dict) for c in rec.get("changes", []))
+            and isinstance(rec.get("promptText", ""), str))
+
+
+def _bot_review_ok(r, a):
+    """apiBotReview {ok, latest, history}: latest is null (no review yet) or a record of THIS brand; a bare {ok:true} is never "no review"."""
+    if "latest" not in r or not isinstance(r.get("history"), list):
+        return False
+    if not all(isinstance(x, dict) and _bot_review_version_out_ok(x.get("version")) and x.get("brand") in (None, a.get("brand")) for x in r["history"]):
+        return False                                # Codex 2026-12-18: every history row typed, never another brand's
+    return r["latest"] is None or _bot_review_rec_ok(r["latest"], a.get("brand"))
+
+
+def _bot_review_version_ok(r, a):
+    """apiBotReviewVersion: the record of exactly the version asked for (as {record}, {latest} or the record's fields at the top level)."""
+    rec = r.get("record") if isinstance(r.get("record"), dict) else r.get("latest") if isinstance(r.get("latest"), dict) else r
+    return _bot_review_rec_ok(rec, a.get("brand")) and str(rec.get("version")) == str(a.get("version")) and isinstance(rec.get("promptText"), str)
 
 
 def _save_lab_arm_ok(r, a):
@@ -747,6 +810,8 @@ SCHEMAS = {
     "apiBillingHealth": _billing_health_ok,
     "apiSaveLab": _save_lab_ok,
     "apiSaveLabArm": _save_lab_arm_ok,
+    "apiBotReview": _bot_review_ok,
+    "apiBotReviewVersion": _bot_review_version_ok,
 }
 
 
