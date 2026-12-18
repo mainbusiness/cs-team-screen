@@ -541,6 +541,66 @@ def agent_line(a, team):
     return "; ".join(parts) or "אין מה להעיר"
 
 
+# ---- the owner's summary (2026-12-18, same rule as Lihi's package): built in CODE from verified numbers, never model free text.
+# Every line about a person is made ONLY of these parts; guy_text_ok() refuses any other line (an interpretation such as
+# "עורך הרבה ומוציא מעט" can never reach Guy).
+GUY_HEAD = r"סיכום הצוות ל-\d{1,2}\.\d{1,2}\. תשובה = הודעה שנשלחה מהמסך; שיחה נספרת רק אחרי שנקראה שוב בדונדי\."
+GUY_PARTS = (r"\d+ תשובות", r"\d+% מהן בלי שום עריכה( \(צוות \d+%\))?", r"שיחה אחת נסגרה בלי מענה להודעה האחרונה",
+             r"\d+ שיחות נסגרו בלי מענה להודעה האחרונה", r"שיחה אחת פתוחה מחכה", r"\d+ שיחות פתוחות מחכות",
+             r"הבטחה אחת לא קוימה", r"\d+ הבטחות לא קוימו", r"ציון איכות של ליהי [\d.]+ \(\d+ בדיקות\)")
+GUY_TAIL = (r"לא נעשתה היום בדיקת איכות לאף נציג\.", r"הטיוטות לצוות אצל ליהי, בכרטיס הודעות סוף יום בלוח המנהלים\.")
+
+
+def _count(n, one, many):
+    return one if n == 1 else "%d %s" % (n, many)
+
+
+def guy_line_of(a, team, label=""):
+    m, t = a.get("metrics") or {}, team or {}
+    parts = ["%d תשובות" % (m.get("sends") or 0)]
+    if isinstance(m.get("untouched_pct"), (int, float)):
+        parts.append("%d%% מהן בלי שום עריכה" % m["untouched_pct"] + (" (צוות %d%%)" % t["untouched_pct"] if isinstance(t.get("untouched_pct"), (int, float)) else ""))
+    its = a.get("items") or []
+    for kind, one, many in (("closed", "שיחה אחת נסגרה בלי מענה להודעה האחרונה", "שיחות נסגרו בלי מענה להודעה האחרונה"),
+                            ("open", "שיחה אחת פתוחה מחכה", "שיחות פתוחות מחכות"), ("promise", "הבטחה אחת לא קוימה", "הבטחות לא קוימו")):
+        k = sum(1 for i in its if i.get("kind") == kind)
+        if k:
+            parts.append(_count(k, one, many))
+    if m.get("quality_n"):
+        parts.append("ציון איכות של ליהי %g (%d בדיקות)" % (m["quality_avg"], m["quality_n"]))
+    return "%s%s: %s" % (first_name(a.get("name") or a.get("user")).capitalize() if a.get("lang") == "en" else first_name(a.get("name") or a.get("user")),
+                         label, "; ".join(parts))
+
+
+def guy_text_of(rec, prev_ev=None):
+    dd = date.fromisoformat(rec["day"][:10])
+    lines = ["סיכום הצוות ל-%d.%d. תשובה = הודעה שנשלחה מהמסך; שיחה נספרת רק אחרי שנקראה שוב בדונדי." % (dd.day, dd.month)]
+    lines += [guy_line_of(a, rec.get("team")) for a in rec.get("agents") or []]
+    if prev_ev and prev_ev.get("status") == "built":
+        pd = date.fromisoformat(prev_ev["day"][:10])
+        lines += [guy_line_of(a, prev_ev.get("team"), " (ערב %d.%d)" % (pd.day, pd.month)) for a in prev_ev.get("agents") or []]
+    if not any((a.get("metrics") or {}).get("quality_n") for a in rec.get("agents") or []):
+        lines.append("לא נעשתה היום בדיקת איכות לאף נציג.")
+    if any(a.get("text") for a in rec.get("agents") or []):
+        lines.append("הטיוטות לצוות אצל ליהי, בכרטיס הודעות סוף יום בלוח המנהלים.")
+    return "\n".join(lines)
+
+
+def guy_text_ok(text):
+    """-> the lines that are NOT made only of verified parts ([] = ok)."""
+    part = re.compile(r"(?:%s)$" % "|".join(GUY_PARTS))
+    bad = []
+    for i, ln in enumerate(str(text or "").splitlines()):
+        if i == 0 and re.fullmatch(GUY_HEAD, ln):
+            continue
+        if any(re.fullmatch(t, ln) for t in GUY_TAIL):
+            continue
+        mm = re.fullmatch(r"[^:;\n]{1,40}?(?: \(ערב \d{1,2}\.\d{1,2}\))?: (.+)", ln)
+        if not (mm and all(part.match(x) for x in mm.group(1).split("; "))):
+            bad.append(ln)
+    return bad
+
+
 def lihi_text_of(rec, ev=None):
     """ONE SHORT message to Lihi (the owner 2026-12-04: an outgoing message reads like a person typing; no bold, no greeting): a line per agent,
     and where the full drafts are (the board card, with a copy button). She decides what is sent."""
@@ -603,27 +663,9 @@ def register(app, d):
         if rec.get("slot") == "evening":
             rec["guy_text"] = ""                           # the owner gets ONE summary a day: the evening is folded into the next day's
             return rec
-        try:
-            prev = ds.get(dashboard.prev_day(rec.get("base_day") or rec["day"]) + "-e") or {}
-            tm = rec.get("team") or {}
-            facts = {"team_median": tm if G.PACE_PROVEN else {"untouched_pct": tm.get("untouched_pct")},
-                     "last_evening_shift": [{"name": a["name"], "numbers": a["packet"].get("numbers"), "problems": a.get("verdicts"),
-                                             "chats_left": len(a["items"])} for a in prev.get("agents") or []],
-                     "agents": [{"name": a["name"], "numbers": a["packet"].get("numbers"), "problems": a.get("verdicts"),
-                                 "earned_praise": a.get("praise"), "personal": sum(1 for i in a["items"] if i["mode"] == "personal"),
-                                 "shared": sum(1 for i in a["items"] if i["mode"] == "shared"),
-                                 "open": sum(1 for i in a["items"] if i["kind"] == "open"),
-                                 "closed": sum(1 for i in a["items"] if i["kind"] == "closed"),
-                                 "promise": sum(1 for i in a["items"] if i["kind"] == "promise"),
-                                 "message_written": bool(a["text"])} for a in rec["agents"]],
-                     "unanswered_by_brand": {}, "dropped_as_unproven": rec.get("dropped"), "engine_daystats": rec.get("daystats")}
-            for a in rec["agents"]:
-                for i in a["items"]:
-                    facts["unanswered_by_brand"].setdefault(i["brand"], set()).add(i["tid"])
-            facts["unanswered_by_brand"] = {b: len(v) for b, v in facts["unanswered_by_brand"].items()}
-            rec["guy_text"] = llm_humanize(_call_llm(d["llm"], GUY_STYLE, facts))
-        except llm.LLMError:
-            rec["guy_text"] = ""
+        prev = ds.get(dashboard.prev_day(rec.get("base_day") or rec["day"]) + "-e") or {}
+        text = guy_text_of(rec, prev)                      # code, not a model: only what the data proves (the owner's summary rule)
+        rec["guy_text"] = "" if guy_text_ok(text) else text
         return rec
 
     tries = {}                                              # day -> incomplete (timed-out) builds not stored so far

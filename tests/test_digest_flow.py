@@ -207,7 +207,6 @@ def test_the_model_gets_room_to_think_before_the_json():
 def test_the_writer_is_told_closed_is_only_the_last_message():
     import digest as D
     assert "For ANY chat, never write that nobody answered" in D.RULES
-    assert "אל תקרא לשיחה סגורה 'פתוחה'" in D.GUY_STYLE
 
 
 # ---------------------------------------------------------------- the owner's correction 2026-12-18: language, earned praise, the night shift
@@ -351,3 +350,24 @@ def test_a_build_that_ran_out_of_time_is_not_stored_as_nothing_to_say(env, monke
     monkeypatch.setattr(digest, "BUILD_BUDGET_S", 900)
     rec = dg["build_day"](DAY, force=True)
     assert "build_timeout" not in rec["dropped"] and rec["found"] >= 2                                 # a complete build replaces it
+
+
+def test_guys_summary_is_only_verified_numbers_and_refuses_an_interpretation(env):
+    import digest as D
+    app, store, _, _ = env
+    rec = app.extensions["cs"]["digest"]["build_day"](DAY)
+    g = rec["guy_text"]
+    assert g and D.guy_text_ok(g) == []
+    assert "Mark: " in g and "שיחה אחת פתוחה מחכה" in g and "פאולה: " in g and "נסגרה בלי מענה להודעה האחרונה" in g
+    bad = g + "\nעמית: 39 תשובות; עורך הרבה ומוציא מעט"
+    assert D.guy_text_ok(bad) == ["עמית: 39 תשובות; עורך הרבה ומוציא מעט"]
+    assert D.guy_text_ok("Lyra שולחת טיוטות בלי לקרוא: 84% יצאו בלי שום עריכה") != []
+    assert D.guy_text_ok("Mark באמת טוב: 128 תשובות לשעה") != []
+
+
+def test_an_interpretive_summary_never_reaches_guy(env, monkeypatch):
+    import digest as D
+    app, store, _, _ = env
+    monkeypatch.setattr(D, "guy_text_of", lambda rec, prev=None: "עמית: 39 תשובות; כלומר עורך הרבה ומוציא מעט")
+    rec = app.extensions["cs"]["digest"]["build_day"](DAY)
+    assert rec["guy_text"] == "" and not any(m["to_kind"] == "guy" for m in rec["messages"])
