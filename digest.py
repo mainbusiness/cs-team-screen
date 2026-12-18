@@ -67,6 +67,7 @@ MORNING = (9, 0)               # Lihi's package: the next run day at 09:00 Israe
 MODEL = "claude-opus-5-5"
 FETCH_WORKERS = 4
 BUILD_BUDGET_S = 900
+BUILD_RETRIES = 3            # an incomplete build (verification ran out of time) is retried; the 3rd is kept as it is
 PROMISE_SCAN_MAX = 80          # answered tickets per brand read for broken promises
 HISTORY_DAYS = 5
 STATES_FINAL = ("delivered", "sent", "failed", "no_phone", "skipped")
@@ -625,6 +626,8 @@ def register(app, d):
             rec["guy_text"] = ""
         return rec
 
+    tries = {}                                              # day -> incomplete (timed-out) builds not stored so far
+
     def build_day(day, force=False):
         """day: a record key, "YYYY-MM-DD" (the day run) or "YYYY-MM-DD-e" (that day's evening/night run)."""
         with building:
@@ -635,6 +638,15 @@ def register(app, d):
                 return cur                                   # something already left: never rebuilt
             told = [a["user"] for a in ((ds.get(day[:10]) or {}).get("agents") or []) if a.get("text")] if day.endswith("-e") else []
             rec = builder.build(day[:10], "evening" if day.endswith("-e") else "day", told)      # never two messages for one shift
+            # 2026-12-18 live: the engine was slow right after a deploy, the build ran out of time before verifying ANY chat
+            # (build_timeout 272/272) and the record was stored as "nothing to say" -> never retried. An incomplete build is not
+            # stored: the scheduler (or the next manual build) tries again; only the BUILD_RETRIES-th incomplete build is kept.
+            timeouts = (rec.get("dropped") or {}).get("build_timeout") or 0
+            if rec.get("status") == "built" and timeouts:
+                tries[day] = tries.get(day, 0) + 1
+                if tries[day] < BUILD_RETRIES:
+                    return dict(cur or {}, day=day, status=(cur or {}).get("status") or "retry", retry=tries[day], why_retry="build_timeout")
+            tries.pop(day, None)
             if rec.get("status") == "built":
                 rec = write_all(rec)
                 rec["approval_needed"] = approval_needed(ds, day)

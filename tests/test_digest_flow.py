@@ -337,3 +337,17 @@ def test_lihis_line_is_built_from_the_numbers_not_written():
          "items": [{"kind": "closed"}, {"kind": "closed"}, {"kind": "open"}]}
     line = D.agent_line(a, {"per_hour": 68.2, "untouched_pct": 68})
     assert line == "קצב 27.1 לשעה מול 68.2 בצוות; 84% נשלחו בלי שום עריכה מול 68% בצוות; 2 שיחות נסגרו בלי מענה להודעה האחרונה; שיחה פתוחה מחכה"
+
+
+def test_a_build_that_ran_out_of_time_is_not_stored_as_nothing_to_say(env, monkeypatch):
+    """2026-12-18 live: build_timeout 272/272 was stored as an empty evening and never retried."""
+    app, store, _, _ = env
+    dg = app.extensions["cs"]["digest"]
+    monkeypatch.setattr(digest, "BUILD_BUDGET_S", -1)                      # every verification is past the deadline
+    r1 = dg["build_day"](DAY)
+    assert r1["status"] == "retry" and r1["why_retry"] == "build_timeout" and store.get(DAY) is None
+    assert dg["build_day"](DAY)["retry"] == 2 and store.get(DAY) is None
+    assert dg["build_day"](DAY)["status"] == "built" and store.get(DAY)["dropped"]["build_timeout"]   # the 3rd is kept
+    monkeypatch.setattr(digest, "BUILD_BUDGET_S", 900)
+    rec = dg["build_day"](DAY, force=True)
+    assert "build_timeout" not in rec["dropped"] and rec["found"] >= 2                                 # a complete build replaces it
