@@ -121,7 +121,8 @@ def test_nothing_ever_goes_to_an_agent_only_lihi_gets_the_drafts_next_morning(en
     out = post(c, "/api/digest/outbox", {})["messages"]
     assert sorted(m["to_kind"] for m in out) == ["guy", "lihi"]                                            # never an agent
     lihi = next(m["text"] for m in out if m["to_kind"] == "lihi")
-    assert lihi.startswith("ליהי") and "Dana (…4821)" in lihi and "מיכל (…3302)" in lihi and "*Lyra*" in lihi
+    assert lihi.startswith("ליהי") and "Dana (…4821)" in lihi and "מיכל (…3302)" in lihi and "\nLyra:\n" in lihi
+    assert "*" not in lihi and "בוקר טוב" not in lihi                                                      # the owner 2026-12-04: no bold, no polite opener
     assert post(c, "/api/digest/outbox", {})["messages"] == []                                             # handed out once
     for m in out:
         assert post(c, "/api/digest/ack", {"id": m["id"], "state": "delivered", "proof": "x.png"})["ok"]
@@ -154,6 +155,7 @@ def test_fridays_package_goes_on_sunday_morning(env):
 def test_drafts_are_written_in_lihis_voice_not_guys():
     import digest as D
     assert "AS LIHI" in D.RULES and "talk to Lihi" not in D.RULES and D.APPROVAL_DAYS == 0
+    assert "at most 4 short lines" in D.RULES and "no greeting" in D.RULES
 
 
 def test_no_run_on_saturday_or_when_nobody_is_on_shift(env):
@@ -293,7 +295,7 @@ def test_the_evening_run_waits_for_the_shift_to_end_and_rides_in_the_morning_pac
     log.t = _ts("2026-12-18", 9, 0)
     out = post(c, "/api/digest/outbox", {})["messages"]
     lihi = next(m["text"] for m in out if m["to_kind"] == "lihi")
-    assert "*Cris* (משמרת ערב)" in lihi and "Rina (…7777)" in lihi and "*MARK*" in lihi
+    assert "Cris (ערב):" in lihi and "Rina (…7777)" in lihi and "\nMark:\n" in lihi
     assert not any(m["to_kind"] == "agent" for m in out)
 
 

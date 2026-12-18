@@ -156,7 +156,8 @@ STYLE = {
            "עברית מדוברת, פשוטה, ישירה, חמה אבל תקיפה, כמו בוס שאכפת לו ובודק. כתוב בגוף ראשון של גיא. "),
 }
 RULES = (
-    "RULES: at most 6 short lines. Start with the agent's first name. No headings, no bullet or numbered list, never a dash of any kind "
+    "RULES: at most 4 short lines, like a person typing in a chat. Start with the agent's first name, then straight to the point: no "
+    "warm-up line ('I went over the numbers', 'quick note'), no greeting, no sign-off. No headings, no bullet or numbered list, never a dash of any kind "
     "(em dash, en dash, double hyphen), at most one emoji and only on praise. "
     "You write AS LIHI, the CS team manager, to one of her agents (she reviews it and sends it herself): a real manager who just read the "
     "managers' numbers: short, direct, specific, firm. Lead with the most important problem. Never mention Lihi in the third person. "
@@ -508,9 +509,10 @@ def lihi_text_of(rec, ev=None):
     if not rows or not any(a.get("text") for a, _ in rows):
         return ""
     dd = date.fromisoformat(rec["day"][:10])
-    head = ("ליהי, בוקר טוב. אלה טיוטות להודעות לצוות על %d.%d, לפי הנתונים של לוח המנהלים מול ממוצע הצוות. כל שיחה שמוזכרת נבדקה שוב "
-            "הבוקר, ומה שכבר נענה ירד. לא נשלח לאף אחד מהם כלום: את מחליטה אם לשלוח, למי ובאיזה נוסח." % (dd.day, dd.month))
-    body = "\n\n".join("*%s*%s\n%s" % (a["name"], " (משמרת ערב)" if night else "", a.get("text") or "אין מה להעיר.") for a, night in rows)
+    head = ("ליהי, טיוטות לצוות על %d.%d לפי לוח המנהלים מול ממוצע הצוות.\nשיחה שנענתה מאז ירדה. לא נשלח להם כלום, את מחליטה מה לשלוח ולמי."
+            % (dd.day, dd.month))
+    body = "\n\n".join("%s%s:\n%s" % (first_name(a["name"]).capitalize() if a.get("lang") == "en" else first_name(a["name"]),
+                                       " (ערב)" if night else "", a.get("text") or "אין מה להעיר.") for a, night in rows)
     return head + "\n\n" + body
 
 

@@ -8651,7 +8651,8 @@
           f('stats', { c: sx.chatsReviewed, f: typeof sx.findings === 'number' ? sx.findings : '—' }),
           sx.judgeErrors ? ' ' + f('judge_err', { n: sx.judgeErrors }) : null));
       }
-      const q = (Array.isArray(rec.questionsForGuy) ? rec.questionsForthe owner : []).filter(function (s) { return typeof s === 'string' && s.trim(); });
+      const qg = rec.questionsForGuy;   // read once: the public mirror's name scrub turns the name + a space into other words (it broke this line once)
+      const q = (Array.isArray(qg) ? qg : []).filter(function (s) { return typeof s === 'string' && s.trim(); });
       if (q.length) el.append(h('div', { class: 'br-q', 'data-test': 'br-questions' }, h('div', { class: 'small muted', text: L.questions }),
         h('ul', null, q.map(function (s) { return h('li', { dir: 'auto', text: s }); }))));
       el.append(historyBox(b, x.history, rec) || '');
