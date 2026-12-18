@@ -255,6 +255,10 @@ def agent_metrics(evts, outcomes, lo, hi, scores):
 
 
 def numbers_for(m, team):
+    if not G.PACE_PROVEN:                                  # see digest_gates.PACE_PROVEN: no unproven number reaches a person
+        return {"replies_sent_from_the_screen": m["sends"], "pct_sent_without_any_edit": m["untouched_pct"],
+                "team_pct_sent_without_any_edit": team.get("untouched_pct"), "lihi_quality_score_of_5": m["quality_avg"],
+                "quality_checks": m["quality_n"]}
     return {"replies_sent": m["sends"], "active_hours": m["active_h"], "replies_per_hour": m["per_hour"],
             "team_replies_per_hour": team.get("per_hour"), "median_seconds_open_to_send": m["aht_s"],
             "team_median_seconds_open_to_send": team.get("aht_s"), "pct_sent_without_any_edit": m["untouched_pct"],
@@ -600,7 +604,8 @@ def register(app, d):
             return rec
         try:
             prev = ds.get(dashboard.prev_day(rec.get("base_day") or rec["day"]) + "-e") or {}
-            facts = {"team_median": rec.get("team"),
+            tm = rec.get("team") or {}
+            facts = {"team_median": tm if G.PACE_PROVEN else {"untouched_pct": tm.get("untouched_pct")},
                      "last_evening_shift": [{"name": a["name"], "numbers": a["packet"].get("numbers"), "problems": a.get("verdicts"),
                                              "chats_left": len(a["items"])} for a in prev.get("agents") or []],
                      "agents": [{"name": a["name"], "numbers": a["packet"].get("numbers"), "problems": a.get("verdicts"),

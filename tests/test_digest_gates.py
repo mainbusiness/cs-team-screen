@@ -229,32 +229,32 @@ TEAM = {"per_hour": 22.0, "aht_s": 40.0, "untouched_pct": 55, "sends": 150, "act
 
 def test_39_replies_is_not_praise_it_is_low_output():
     """17.12 live: Amit got 'יפה מאוד 👏' for 39 replies while the team median is ~22/h."""
-    probs, good = G.verdicts({"sends": 39, "active_h": 3.8, "per_hour": 10.3}, TEAM)
+    probs, good = G.verdicts(pace=True, m={"sends": 39, "active_h": 3.8, "per_hour": 10.3}, team=TEAM)
     assert probs == ["low_output"] and good == []
 
 
 def test_high_volume_of_untouched_drafts_is_clicking_not_praise():
     """the owner's suspicion about 423 replies: when the numbers show the drafts went out unread, it is a problem, never praise."""
-    probs, good = G.verdicts({"sends": 423, "active_h": 8, "per_hour": 53, "untouched_pct": 92, "aht_s": 9, "handled": 380}, TEAM)
+    probs, good = G.verdicts(pace=True, m={"sends": 423, "active_h": 8, "per_hour": 53, "untouched_pct": 92, "aht_s": 9, "handled": 380}, team=TEAM)
     assert "sends_drafts_unread" in probs and "too_fast_to_read" in probs and good == []
 
 
 def test_high_volume_that_was_read_and_edited_is_earned_praise():
-    probs, good = G.verdicts({"sends": 300, "active_h": 8, "per_hour": 37.5, "untouched_pct": 40, "aht_s": 35, "handled": 250}, TEAM)
+    probs, good = G.verdicts(pace=True, m={"sends": 300, "active_h": 8, "per_hour": 37.5, "untouched_pct": 40, "aht_s": 35, "handled": 250}, team=TEAM)
     assert probs == [] and good == ["high_output"]
 
 
 def test_average_work_gets_no_praise_at_all():
-    assert G.verdicts({"sends": 150, "active_h": 7, "per_hour": 21.4, "untouched_pct": 50, "aht_s": 42, "handled": 140}, TEAM) == ([], [])
+    assert G.verdicts(pace=True, m={"sends": 150, "active_h": 7, "per_hour": 21.4, "untouched_pct": 50, "aht_s": 42, "handled": 140}, team=TEAM) == ([], [])
 
 
 def test_low_quality_score_blocks_praise():
-    probs, good = G.verdicts({"active_h": 8, "per_hour": 40, "quality_avg": 3.0, "quality_n": 3}, TEAM)
+    probs, good = G.verdicts(pace=True, m={"active_h": 8, "per_hour": 40, "quality_avg": 3.0, "quality_n": 3}, team=TEAM)
     assert probs == ["low_quality"] and good == []
 
 
 def test_a_short_shift_is_not_judged_on_rate():
-    assert G.verdicts({"sends": 3, "active_h": 0.4, "per_hour": None}, TEAM) == ([], [])
+    assert G.verdicts(pace=True, m={"sends": 3, "active_h": 0.4, "per_hour": None}, team=TEAM) == ([], [])
 
 
 def _ev(u, h, m, k="send", day="2026-12-17"):
@@ -270,3 +270,14 @@ def test_cris_night_shift_is_an_evening_shift_and_lihi_staying_late_is_not():
 def test_team_baseline_ignores_agent_days_under_an_hour():
     b = G.team_baseline([{"active_h": 8, "per_hour": 20}, {"active_h": 6, "per_hour": 30}, {"active_h": 0.3, "per_hour": 200}])
     assert b["per_hour"] == 25 and b["n"] == 2
+
+
+def test_pace_never_judges_anyone_until_proven():
+    # 2026-12-18: replies/hour and open-to-send seconds are not proven -> no verdict, no praise, not in the packet
+    assert G.PACE_PROVEN is False
+    assert G.verdicts({"sends": 39, "active_h": 3.8, "per_hour": 10.3, "aht_s": 2, "handled": 300}, TEAM) == ([], [])
+    probs, _ = G.verdicts({"active_h": 3, "per_hour": 10, "untouched_pct": 92}, TEAM)
+    assert probs == ["sends_drafts_unread"]
+    import digest as D
+    nums = D.numbers_for({"sends": 39, "per_hour": 10.3, "aht_s": 9, "untouched_pct": 50, "quality_avg": None, "quality_n": 0, "active_h": 3}, TEAM)
+    assert not any("hour" in k or "second" in k for k in nums)

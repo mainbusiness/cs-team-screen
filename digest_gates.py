@@ -343,18 +343,26 @@ RUSH_AHT, RUSH_MIN_HANDLED = 0.5, 15
 Q_LOW, Q_HIGH, Q_MIN_N = 3.5, 4.5, 2
 
 
-def verdicts(m, team):
+# 2026-12-18 (people-numbers rule): per_hour = screen sends / on-screen hours (actions <= 5 min apart). It misses replies sent in
+# Dondy itself and idle time, and cannot be said plainly in three words: no person is judged or praised on it until a row is
+# proven end to end. The same holds for the open-to-send seconds. Only facts read in the data are used: drafts sent unedited,
+# Lihi's own quality score, and the chats themselves.
+PACE_PROVEN = False
+
+
+def verdicts(m, team, pace=None):
     """m: one agent's metrics for the shift; team: team_baseline(). -> (problems, praise). Praise only when EARNED and nothing undercuts it."""
     probs, good = [], []
     rate, trate = m.get("per_hour"), (team or {}).get("per_hour")
-    judged = (m.get("active_h") or 0) >= MIN_ACTIVE_H and rate is not None and trate
+    pace = PACE_PROVEN if pace is None else pace
+    judged = pace and (m.get("active_h") or 0) >= MIN_ACTIVE_H and rate is not None and trate
     if judged and rate <= LOW_RATE * trate:
         probs.append("low_output")
     un, tun = m.get("untouched_pct"), (team or {}).get("untouched_pct")
     if un is not None and un >= RUSH_UNTOUCHED_MIN and (tun is None or un >= tun + RUSH_UNTOUCHED_PP):
         probs.append("sends_drafts_unread")
     aht, taht = m.get("aht_s"), (team or {}).get("aht_s")
-    if aht is not None and taht and (m.get("handled") or 0) >= RUSH_MIN_HANDLED and aht <= RUSH_AHT * taht:
+    if pace and aht is not None and taht and (m.get("handled") or 0) >= RUSH_MIN_HANDLED and aht <= RUSH_AHT * taht:
         probs.append("too_fast_to_read")
     q, qn = m.get("quality_avg"), m.get("quality_n") or 0
     if q is not None and qn >= Q_MIN_N and q <= Q_LOW:
