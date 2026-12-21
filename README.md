@@ -839,6 +839,11 @@ Supersedes the tab list of the 2026-11-12 section below (the quality check itsel
   activity log for two agents, so work hours have rows); the full `screens.py` run records a stuck background-send step as a
   problem and goes on (it used to stop the whole run there, with the old code too).
 
+- **SLA brand cards (Owner, 2026-12-22):** each card is a fold: brand · ONE big number (tickets past the reply target now) · one line
+  ("חורגות · עוד N קרובות" / "חורגות מהיעד"). A click opens what the card used to show (counts, oldest, first reply from the
+  conversations, first reply / resolution from the list); an opened card stays open across the minute repaint.
+  `test_sla_browser.py::test_brand_card_is_one_number_and_one_line` breaks if a closed card shows more than name · number · one line.
+
 ## Save Lab card (Owner, 2026-11-28: "ושים גם בממשק המנהלים שיהיה לנו בקרה על זה, לראות את הנתונים של זה")
 The A/B tests of the subscription-save offers and wording (`deliverables/save_lab_spec.md`, engine `engine/SaveLab.gs`, routine `save_lab.py`).
 - **Where:** `#/dash/more`, directly under "למה מבטלים מנוי" (the cancellations area; no tab of its own). Admin + the read-only viewer see it; only an

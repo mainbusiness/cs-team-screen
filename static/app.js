@@ -7636,6 +7636,7 @@
     const HE = {
       title: 'SLA: זמני מענה', sub: 'מענה ראשון עד {f} שעות עבודה · סגירה עד {r} שעות', hours: 'שעות עבודה: {h} ({s})', refresh: 'מתעדכן כל דקה',
       win: '{n} ימים אחרונים', day_line: 'היום: {fn} מענים ראשונים של אדם ({fp} בתוך היעד, חציון {fm}) · {rn} סגירות ({rp} בתוך היעד) · עכשיו {b} חורגות ו-{k} קרובות לחריגה',
+      card_line: 'חורגות · עוד {k} קרובות', card_line0: 'חורגות מהיעד', card_more: 'לחצו לפירוט',
       no_data: 'עוד אין נתון', waiting: 'ממתינות', breach: 'חורגות', risk: 'קרובות לחריגה', oldest: 'הוותיקה ביותר', first_reply: 'מענה ראשון של אדם', resolution: 'סגירה',
       in_target: 'בתוך היעד', median: 'חציון', n: 'מדגם', all_brands: 'כל המותגים', bh: 'ש׳ עבודה', h: 'ש׳', min: 'דק׳', open_ticket: 'פתח', agents: 'נציגים (לפי מי שטיפל אחרון)',
       agent: 'נציג', alerts: 'פניות שחורגות או קרובות לחריגה', alerts_more: 'ועוד {n} שלא מוצגות', none_alert: 'אין פניות שחורגות או קרובות לחריגה', brand: 'מותג', channel: 'ערוץ',
@@ -7652,6 +7653,7 @@
     const EN = {
       title: 'SLA: response times', sub: 'First reply within {f} business hours · resolved within {r} hours', hours: 'Business hours: {h} ({s})', refresh: 'refreshes every minute',
       win: 'last {n} days', day_line: 'Today: {fn} first replies by a person ({fp} within target, median {fm}) · {rn} closed ({rp} within target) · now {b} breaching and {k} about to breach',
+      card_line: 'breaching · {k} more close', card_line0: 'breaching the target', card_more: 'Click for details',
       no_data: 'no data yet', waiting: 'waiting', breach: 'Breaching', risk: 'about to breach', oldest: 'Oldest', first_reply: 'First reply by a person', resolution: 'Resolution',
       in_target: 'within target', median: 'median', n: 'sample', all_brands: 'All brands', bh: 'business h', h: 'h', min: 'min', open_ticket: 'Open', agents: 'Agents (by who handled last)',
       agent: 'Agent', alerts: 'Tickets breaching or about to breach', alerts_more: 'and {n} more not shown', none_alert: 'No ticket is breaching or about to breach', brand: 'Brand', channel: 'Channel',
@@ -7741,14 +7743,25 @@
       return h('div', { class: 'sla-stat small', 'data-test': 'sla-' + kind },
         h('b', { text: L[kind] + ' (' + L.rows_note + '): ' }), pct(s.within_pct) + ' ' + L.in_target + ' · ' + L.median + ' ' + med + ' · ' + L.n + ' ' + s.n);
     }
+    /* Owner, 2026-12-22: a brand card is ONE big number + ONE short line. The number = tickets past the reply target right now: the
+       only one on the card that says "act now" (open them), and it is always there (a median is often "no data" on a small
+       brand, and the day's median already sits in the line above the cards). The rest of what the card showed opens on a click. */
+    const openCards = {};
     function card(name, c, oldestBh, win, test, brand, total, today) {
       const cls = 'live-card sla-card' + (total ? ' total' : '') + (c.breach ? ' sla-breach' : c.risk ? ' sla-risk' : '');
-      return h('div', { class: cls, 'data-test': test, 'data-brand': brand || null },
-        h('div', { class: 'l' }, h('bdi', { text: name })),
-        h('div', { class: 'v', 'data-test': 'sla-breach-n', text: String(c.breach) }),
-        h('div', { class: 'small', text: L.breach + ' · ' + c.risk + ' ' + L.risk + ' · ' + c.open + ' ' + L.waiting }),
-        h('div', { class: 'small', 'data-test': 'sla-oldest', text: L.oldest + ': ' + (oldestBh === null ? '—' : fmtBh(oldestBh)) }),
-        brand ? convLine(brand, today) : null, stat(win, 'first_reply'), stat(win, 'resolution'));
+      const k = brand || 'total';
+      const el = h('details', { class: cls, 'data-test': test, 'data-brand': brand || null },
+        h('summary', { class: 'sla-sum', 'data-test': 'sla-card-sum', title: L.card_more },
+          h('div', { class: 'l' }, h('bdi', { text: name })),
+          h('div', { class: 'v', 'data-test': 'sla-breach-n', text: String(c.breach) }),
+          h('div', { class: 'small sla-line', 'data-test': 'sla-line', text: c.risk ? d('card_line', { k: c.risk }) : L.card_line0 })),
+        h('div', { class: 'sla-more', 'data-test': 'sla-card-more' },
+          h('div', { class: 'small', text: c.breach + ' ' + L.breach + ' · ' + c.risk + ' ' + L.risk + ' · ' + c.open + ' ' + L.waiting }),
+          h('div', { class: 'small', 'data-test': 'sla-oldest', text: L.oldest + ': ' + (oldestBh === null ? '—' : fmtBh(oldestBh)) }),
+          brand ? convLine(brand, today) : null, stat(win, 'first_reply'), stat(win, 'resolution')));
+      if (openCards[k]) el.open = true;                              // the minute repaint keeps an opened card open
+      el.addEventListener('toggle', function () { openCards[k] = el.open; });
+      return el;
     }
     /** CS request #6 (Agent Two, 2026-12-13): open tickets past the 72 hours since the customer mentioned a dispute / the card company (sla.py disputes()). */
     function dispSection(x) {
@@ -9671,7 +9684,7 @@
       if (sec === null || sec === undefined) return '—';
       sec = Math.round(sec);
       if (sec < 60) return sec + ' ' + L.s;
-      if (sec < 3600) return Math.round(sec / 60) + ' ' + L.m;
+      if (sec < 3570) return Math.round(sec / 60) + ' ' + L.m;        // 59:30 and up rounds to 1:00 h, never "60 min" (2026-12-22)
       const tm = Math.round(sec / 60), hh = Math.floor(tm / 60), mm = tm % 60;    // round once: 6:59.6 is 7:00, never "6:60" (2026-12-21)
       return hh + ':' + (mm < 10 ? '0' : '') + mm + ' ' + L.h;
     }

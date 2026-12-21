@@ -9,6 +9,8 @@
  - tabs by role: a user-manager (no admin) has no cancellations tab; English labels;
  - every tab with every section open: no sideways scroll at 390, no console error.
 """
+import re
+
 import pytest
 
 import browser_server
@@ -181,5 +183,29 @@ def test_every_tab_fully_open_fits_a_phone(server):
             txt = pg.inner_text("[data-test=dash-pane-%s]" % (tab or "main"))
             for bad in ("[object", "undefined", "NaN", "{n}", "{t}"):
                 assert bad not in txt, (tab, bad)
+        assert not errors, errors
+        browser.close()
+
+
+def test_hours_round_up_to_the_next_hour(server):
+    """6:59:30 of work is "7:00", never "6:60"; 59:40 is "1:00", never "60 דק׳" (Owner, 2026-12-22)."""
+    base, pwd = server
+
+    def patch(route):
+        r = route.fetch()
+        j = r.json()
+        for a in j.get("agents", []):
+            if a.get("user") in SET:
+                a["active_s"] = SET[a["user"]]
+        route.fulfill(response=r, json=j)
+    SET = {"agent1": 6 * 3600 + 59 * 60 + 30, "agent2": 59 * 60 + 40}
+    with pw.sync_playwright() as p:
+        browser, pg, errors = login(p, base, pwd, "agent-two", 1280)
+        pg.route(re.compile(r"/api/dash(\?|$)"), patch)          # the board payload only (a glob '?' is one any-char)
+        pg.goto(base + "/cs#/dash")
+        pg.wait_for_selector("[data-test=hours-agent][data-user=agent2] [data-test=hours-v]", timeout=30000)
+        got = {u: pg.inner_text("[data-test=hours-agent][data-user=%s] [data-test=hours-v]" % u).strip() for u in SET}
+        assert got == {"agent1": "7:00 ש׳", "agent2": "1:00 ש׳"}, got
+        assert ":60" not in pg.inner_text("[data-test=fold-hours]") and "60 דק׳" not in pg.inner_text("[data-test=fold-hours]")
         assert not errors, errors
         browser.close()

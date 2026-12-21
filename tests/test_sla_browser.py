@@ -173,10 +173,49 @@ def test_true_first_reply_from_conversations_is_shown_beside_the_row_based_numbe
         pg = login(p, base, pwd, "guy")
         pg.route("**/api/dash?*", patch)
         pg.goto(base + "/cs#/dash")
-        pg.wait_for_selector("[data-test=sla-brand][data-brand=rozela] [data-test=sla-conv]", timeout=30000)
-        txt = pg.locator("[data-test=sla-brand][data-brand=rozela] [data-test=sla-conv]").inner_text()
+        # 2026-12-22: the line sits in the card's fold (a click opens it), so it is attached, not shown, until then
+        pg.wait_for_selector("[data-test=sla-brand][data-brand=rozela] [data-test=sla-conv]", state="attached", timeout=30000)
+        txt = pg.locator("[data-test=sla-brand][data-brand=rozela] [data-test=sla-conv]").text_content()
         assert "13 דק׳" in txt and "מדגם 12" in txt and "מייל 13 דק׳" in txt
-        assert "1.5 ש׳" in pg.locator("[data-test=sla-brand][data-brand=celesta] [data-test=sla-conv]").inner_text()
+        assert "1.5 ש׳" in pg.locator("[data-test=sla-brand][data-brand=celesta] [data-test=sla-conv]").text_content()
+        pg.click("[data-test=sla-brand][data-brand=rozela] > summary")
+        pg.wait_for_selector("[data-test=sla-brand][data-brand=rozela] [data-test=sla-conv]", state="visible")
         assert pg.locator("[data-test=sla-brand][data-brand=apexmen] [data-test=sla-conv]").count() == 0
         no_junk(pg.inner_text("[data-test=sla]"))
+        assert pg.errors == []
+
+
+@pytest.mark.parametrize("width,path", [(1280, "/cs"), (390, "/cs"), (390, "/cs/en")])
+def test_brand_card_is_one_number_and_one_line(srv, width, path):
+    """Owner, 2026-12-22: each SLA card = the brand, ONE big number (tickets breaching now), ONE short line. Everything else the card
+    used to show is still in it, one click away. Breaks if a card grows back past 2 lines of text under its number."""
+    base, pwd = srv
+    with pw.sync_playwright() as p:
+        pg = login(p, base, pwd, "guy", width, path)
+        pg.goto(base + path + "#/dash")
+        pg.wait_for_selector("[data-test=sla-brand][data-brand=rozela]", timeout=20000)
+        cards = pg.evaluate("""() => Array.from(document.querySelectorAll('[data-test=sla-total], [data-test=sla-brand]')).map(c => {
+            const line = c.querySelector(':scope > summary [data-test=sla-line]'), cs = line ? getComputedStyle(line) : null;
+            const lh = cs ? (parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3) : 1;
+            return {b: c.dataset.brand || 'total', open: c.open, shown: c.innerText.split('\\n').map(s => s.trim()).filter(Boolean),
+                    num: (c.querySelector(':scope > summary [data-test=sla-breach-n]') || {}).textContent,
+                    wrap: line ? Math.round(line.getBoundingClientRect().height / lh) : 99}; })""")
+        assert len(cards) == 4, cards                                     # all brands + 3 brands
+        for c in cards:
+            assert c["open"] is False, c
+            assert len(c["shown"]) == 3, c                                # name · number · one line — nothing else on a closed card
+            assert c["num"].isdigit() and c["shown"][1] == c["num"], c
+            assert c["wrap"] <= 2, c                                      # the one line may wrap once on a phone, never more
+            no_junk(" ".join(c["shown"]))
+            assert ("breaching" if path.endswith("/en") else "חורגות") in c["shown"][2], c
+        rz = "[data-test=sla-brand][data-brand=rozela]"
+        # nothing was deleted: the details are in the card, hidden until a click
+        assert not pg.locator(rz + " [data-test=sla-oldest]").is_visible()
+        for t in ("sla-oldest", "sla-first_reply", "sla-resolution"):
+            assert pg.locator(rz + " [data-test=%s]" % t).count() == 1, t
+        pg.click(rz + " > summary")
+        for t in ("sla-oldest", "sla-first_reply", "sla-resolution"):
+            pg.wait_for_selector(rz + " [data-test=%s]" % t, state="visible")
+        assert ("Oldest" if path.endswith("/en") else "הוותיקה ביותר") in pg.inner_text(rz + " [data-test=sla-oldest]")
+        assert pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
         assert pg.errors == []
