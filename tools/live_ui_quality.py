@@ -4,6 +4,8 @@ in the browser every POST to /api/dash/quality/rate|done is aborted; the API pro
 (a bad score -> 400, "done" with unrated items -> 409). The one write it cannot avoid: the first manager read of the day draws (and stores)
 today's sample — the same deterministic sample the CS manager gets.
   .venv/bin/python tools/live_ui_quality.py [shots_dir]
+  NO_CLICKS=1 .venv/bin/python tools/live_ui_quality.py [shots_dir]   # 2026-12-21: not even an aborted click on a rating button / probe
+Since 2026-12-21 the board is split by topic: main (work hours first) · subs · quality · ai.
 Prints the served app.js vs the pushed mirror, today's sample per agent / brand, the per-agent signals, and any console error."""
 import hashlib, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -12,6 +14,7 @@ import render_deploy as rd          # noqa: E402
 from pw_launch import launch, pw    # noqa: E402
 BASE = 'https://cs-team-screen.onrender.com'
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else ''
+NO_CLICKS = os.environ.get('NO_CLICKS') == '1'
 fails, blocked, errors = [], [], []
 
 
@@ -43,7 +46,9 @@ with pw.sync_playwright() as p:
         pg.click('button[type=submit]'); pg.wait_for_load_state('load')
         pg.goto(BASE + '/cs#/dash')
         pg.wait_for_selector('[data-test=dash-pane-main] [data-test=sla]', timeout=60000)
-        pg.wait_for_selector('[data-test=quality-sum] [data-test=quality-status]', timeout=60000)
+        pg.wait_for_selector('[data-test=dash-pane-main] [data-test=fold-hours] [data-test=hours-agent], [data-test=dash-pane-main] [data-test=hours-none]', timeout=60000)
+        say(pg.evaluate("() => (document.querySelector('#dash-main > .dz-fold') || {dataset: {}}).dataset.fold") == 'hours', 'work hours are the first section of the main tab',
+            '; '.join(pg.locator('[data-test=hours-agent]').all_inner_texts())[:300])
         if width == 1280:
             src = pg.evaluate("() => Array.from(document.scripts).map(s => s.src).filter(s => /app\\.js/.test(s))[0] || ''")
             body = pg.request.get(src).body() if src else b''
@@ -63,7 +68,7 @@ with pw.sync_playwright() as p:
                     a['user'], a['sends'], a['untouched_pct'], a['closed'], a['closed_pct'], a['today_sends'], a['today_untouched'], a['today_closed'], a['score']))
             say(all(len(v) <= 3 for v in per.values()) and len(bd.get('items', [])) <= bd.get('max_total', 40), 'sample within the caps')
             csrf = pg.evaluate("() => document.querySelector('meta[name=csrf]').content")
-            if bd.get('items'):
+            if bd.get('items') and not NO_CLICKS:
                 k = bd['items'][0]['key']
                 r = pg.evaluate("async ([k, d, c]) => { const x = await fetch('/api/dash/quality/rate', {method: 'POST', headers: {'Content-Type': 'application/json',"
                                 " 'X-CSRF-Token': c}, body: JSON.stringify({day: d, key: k, score: 9, checks: {}, note: ''})}).catch(e => null); return x ? x.status : 'aborted'; }",
@@ -73,18 +78,19 @@ with pw.sync_playwright() as p:
                 say(it.get('ok') is True, 'one item reads its ticket', 'customer msgs %d · sent %s · ai draft %s' % (
                     len(it.get('customer') or []), bool(it.get('sent')), (it.get('draft') or {}).get('same') if it.get('draft') else 'none'))
             print('  rated today before / after this check:', st.get('rated'), pg.evaluate("async () => (await fetch('/api/dash/quality/status')).json()").get('rated'))
-        for sel in ('cx', 'sales-table', 'ai-notes', 'sysreq', 'dash-agents'):
+        for sel in ('cx', 'sales-table', 'ai-notes', 'sysreq', 'dash-agents', 'quality-sum'):
             loc = pg.locator('[data-test=%s]' % sel)
             say(not any(loc.nth(i).is_visible() for i in range(loc.count())), 'main tab does not show %s' % sel)
         say(pg.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1"), 'no sideways scroll on main at %d' % width)
         if SHOTS:
             pg.screenshot(path=os.path.join(SHOTS, 'live_dash_main_%d.png' % width), full_page=True)
         pg.click('[data-test=dash-tab-quality]')
+        pg.wait_for_selector('[data-test=quality-sum] [data-test=quality-status]', timeout=60000)
         pg.wait_for_selector('[data-test=quality-progress]', state='attached', timeout=60000)   # empty on a day nobody answered yet
         n = pg.locator('[data-test=quality-item]').count()
         if not n:
             say(pg.locator('[data-test=quality-empty]').is_visible(), 'an empty day says so on the check', pg.inner_text('[data-test=quality-empty]'))
-        if n:
+        if n and not NO_CLICKS:
             pg.wait_for_selector('[data-test=quality-item] .q-view .q-msg, [data-test=quality-item] .q-view .note-box, [data-test=q-item-err]', timeout=60000)
             item = pg.locator('[data-test=quality-item]').filter(has=pg.locator('[data-test=q-form]:visible')).first
             item.locator('[data-test=q-score-5]').click(); item.locator('[data-test=q-save]').click()
@@ -93,12 +99,17 @@ with pw.sync_playwright() as p:
         say(pg.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1"), 'no sideways scroll on the check at %d' % width, '%d items' % n)
         if SHOTS:
             pg.screenshot(path=os.path.join(SHOTS, 'live_dash_quality_%d.png' % width), full_page=True)
-        pg.click('[data-test=dash-tab-more]')
-        pg.wait_for_selector('[data-test=dash-pane-more] [data-test=cx]', state='visible', timeout=60000)
-        say(pg.locator('[data-test=dash-pane-more] [data-test=sales-table]').count() >= 0, 'more tab shows the moved sections')
-        say(pg.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1"), 'no sideways scroll on more at %d' % width)
+        pg.click('[data-test=dash-tab-subs]')
+        pg.wait_for_selector('[data-test=dash-pane-subs] [data-test=cx]', state='visible', timeout=60000)
+        say(all(pg.locator('[data-test=dash-pane-subs] [data-test=fold-%s]' % k).count() == 1 for k in ('cx', 'cr', 'sl', 'bh', 'sales')), 'subs tab holds its sections')
+        say(pg.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1"), 'no sideways scroll on subs at %d' % width)
         if SHOTS:
-            pg.screenshot(path=os.path.join(SHOTS, 'live_dash_more_%d.png' % width), full_page=False)
+            pg.screenshot(path=os.path.join(SHOTS, 'live_dash_subs_%d.png' % width), full_page=True)
+        pg.click('[data-test=dash-tab-ai]')
+        pg.wait_for_selector('[data-test=dash-pane-ai] [data-test=fold-ai-notes]', state='visible', timeout=60000)
+        say(pg.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1"), 'no sideways scroll on ai at %d' % width)
+        if SHOTS:
+            pg.screenshot(path=os.path.join(SHOTS, 'live_dash_ai_%d.png' % width), full_page=True)
         pg.close()
 say(not errors, 'no console errors', '; '.join(errors[:3]))
 print('blocked writes:', blocked)

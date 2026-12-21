@@ -3,6 +3,7 @@
 tools/screens.py — local mock preview + Playwright screenshots at 390px (mobile) and 1280px (desktop).
 
   python tools/screens.py            # writes screens/*.png, exits non-zero if a check fails
+  python tools/screens.py --only dash   # only the managers' board (40/41/42/44_dash_*), on a seeded activity log
 
 Starts the real Flask app in MOCK_ENGINE mode on 127.0.0.1 (random port, temp users file, random
 passwords), logs in through the real login form, and on every screen asserts: no JS console error,
@@ -18,6 +19,33 @@ import time
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ONLY_DASH = "--only" in sys.argv and sys.argv[sys.argv.index("--only") + 1:sys.argv.index("--only") + 2] == ["dash"]
+
+
+def seed_activity(d):
+    """--only dash: today's activity log, as the earlier screens would have written it (sends / edits / a close by the two
+    agents, spread over the day), so the board has work hours and the quality check has a sample."""
+    import json
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    now = time.time()
+    day = datetime.fromtimestamp(now, ZoneInfo("Asia/Jerusalem")).date().isoformat()
+    ev = []
+
+    def e(u, b, t, k, ago, ch="email"):
+        ev.append({"ts": round(now - ago, 3), "u": u, "b": b, "t": t, "ch": ch, "k": k, "cat": "shipping"})
+    for i, ago in enumerate(range(5 * 3600, 600, -1200)):            # agent-one: ~5 hours of steady work
+        e("agent-one", "rozela", ("t18f2a03", "t18f2a04", "t18f2c02")[i % 3], "edit" if i % 2 else "open", ago)
+    e("agent-one", "rozela", "t18f2a03", "send", 3000)
+    e("agent-one", "rozela", "t18f2a04", "send", 1500)               # sent without typing
+    e("agent-one", "rozela", "t18f2a05", "close", 900)               # closed, nobody answered
+    for i, ago in enumerate(range(3 * 3600, 3600, -1500)):           # agent-two: ~2 hours
+        e("agent-two", "celesta", "t18f2a06", "edit" if i % 2 else "open", ago)
+    e("agent-two", "celesta", "t18f2a06", "send", 3700)
+    ev.sort(key=lambda x: x["ts"])
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "act-%s.jsonl" % day), "w") as f:
+        f.write("\n".join(json.dumps(x) for x in ev) + "\n")
 OUT = os.path.join(ROOT, "screens")
 sys.path.insert(0, ROOT)
 
@@ -56,6 +84,9 @@ def main():
     import browser_server
     env.update(browser_server.preack_env(users))     # the must-read notice modal (2026-10-26) would cover every screenshot
     env.setdefault("QUALITY_REMIND_HOUR", "24")      # nor the end-of-day quality reminder (2026-11-12); its own test opens it
+    if ONLY_DASH:
+        seed_activity(os.path.join(tmp, "activity"))
+        env.update(ACTIVITY_DIR=os.path.join(tmp, "activity"), QUALITY_PATH=os.path.join(tmp, "quality.json"))
     code = ("import logging;logging.basicConfig(level=logging.WARNING);from app import create_app;"
             "import mock_engine;"            # מילוי מיקודים: the real zipfix routes + jobs, only the Shopify/zip runner is faked
             "create_app({'ZIPFIX_RUNNER': mock_engine.zipfix_runner, 'ZIPFIX_CONFIGURED': lambda b: True})"
@@ -116,7 +147,7 @@ def main():
                 if leaks:
                     problems.append("%s: stringified values on screen %s" % (name, leaks[:5]))
 
-            ONLY_DASH = "--only" in sys.argv and "dash" in sys.argv     # 2026-11-12: the board + quality check alone (the older sections drifted, see README)
+            # ONLY_DASH (module level): the board + quality check alone (2026-11-12; the older sections drifted, see README)
             if ONLY_DASH:
                 # the agents work first: two replies (one typed, one untouched) so the day's sample has items
                 ctx, page, errs = session("agent-one", 1280, 860)
@@ -355,13 +386,18 @@ def main():
                     page.fill(".draft textarea", "היי, בדיקה ✓" if width == 390 else "היי, זה 100% מובטח")   # 1280: a refusal
                     page.click("[data-test=send-btn]")
                     page.click("[data-test=send-btn]")
-                    page.wait_for_selector("[data-test=outbox-indicator]", timeout=5000)
-                    if width == 1280:
-                        page.wait_for_selector("[data-test=row-outbox][data-state=refused]", state="attached", timeout=15000)
-                        page.goto(base + "/cs#/b/rozela/delay")
-                        page.wait_for_selector("a.row")
-                        page.click("[data-test=outbox-indicator]")
-                    shot(page, errs, "34_background_send", width, full=False)
+                    # 2026-12-21: this step stopped the whole run before the later screens (seen with the unchanged code too):
+                    # the indicator never showed. Recorded as a problem; the run goes on to the screens after it.
+                    try:
+                        page.wait_for_selector("[data-test=outbox-indicator]", timeout=5000)
+                        if width == 1280:
+                            page.wait_for_selector("[data-test=row-outbox][data-state=refused]", state="attached", timeout=15000)
+                            page.goto(base + "/cs#/b/rozela/delay")
+                            page.wait_for_selector("a.row")
+                            page.click("[data-test=outbox-indicator]")
+                        shot(page, errs, "34_background_send", width, full=False)
+                    except Exception as e:  # noqa: BLE001
+                        problems.append("background send %d: %s" % (width, str(e).split("\n")[0][:160]))
                     ctx.close()
 
                 # ---------- deploy resilience: the "reconnecting" pill while a read rides through Render's 502 ----------
@@ -493,17 +529,22 @@ def main():
                 shot(page, errs, "15_brand_not_connected", 390)
                 ctx.close()
 
-            # ---------- managers' board: main / daily quality check / more data (2026-11-12). Runs last: the sends above are its sample.
+            # ---------- managers' board by topic (2026-12-21): main / cancellations-subscriptions-orders / agent quality / AI & system.
+            # Runs last: the sends above are the quality sample.
             for width, height in ((390, 844), (1280, 860)):
                 ctx, page, errs = session("manager", width, height)
                 page.goto(base + "/cs#/dash")
-                page.wait_for_selector("[data-test=quality-sum] [data-test=quality-status]", timeout=30000)
+                page.wait_for_selector("[data-test=dash-pane-main] [data-test=hours-agent], [data-test=dash-pane-main] [data-test=hours-none]", timeout=30000)
                 page.wait_for_selector("[data-test=dash-pane-main] [data-test=sla]")
-                for sel in ("[data-test=cx]", "[data-test=sales-table]", "[data-test=ai-notes]", "[data-test=sysreq]", "[data-test=dash-agents]"):
+                first = page.evaluate("() => { const f = document.querySelector('[data-test=dash-pane-main] .dz-fold'); return f && f.dataset.fold; }")
+                if first != "hours":
+                    problems.append("main tab: the first section is %r, not the work hours" % first)
+                for sel in ("[data-test=cx]", "[data-test=sales-table]", "[data-test=ai-notes]", "[data-test=sysreq]", "[data-test=dash-agents]", "[data-test=quality-sum]"):
                     if page.locator(sel).count() and page.locator(sel).first.is_visible():
-                        problems.append("main tab still shows %s" % sel)
+                        problems.append("main tab shows %s" % sel)
                 shot(page, errs, "40_dash_main", width)
                 page.click("[data-test=dash-tab-quality]")
+                page.wait_for_selector("[data-test=quality-sum] [data-test=quality-status]", timeout=30000)
                 page.wait_for_selector("[data-test=quality-progress]")
                 if not page.locator("[data-test=quality-item]").count():
                     problems.append("quality check: no item in the sample after the agents' sends")
@@ -511,9 +552,15 @@ def main():
                     page.wait_for_selector("[data-test=q-form]")
                     page.wait_for_timeout(2500)              # the first item's conversation (mock engine latency)
                 shot(page, errs, "41_dash_quality", width)
-                page.click("[data-test=dash-tab-more]")
-                page.wait_for_selector("[data-test=dash-pane-more] [data-test=cx]")
-                shot(page, errs, "42_dash_more", width)
+                page.click("[data-test=dash-tab-subs]")
+                page.wait_for_selector("[data-test=dash-pane-subs] [data-test=cx] [data-test=cx-days]", timeout=30000)
+                if page.locator("[data-test=dash-pane-subs] [data-test=cx-day]:visible").count() > 7:
+                    problems.append("cancellations: more than 7 days shown before 'show all'")
+                shot(page, errs, "42_dash_subs", width)
+                page.click("[data-test=dash-tab-ai]")
+                page.wait_for_selector("[data-test=dash-pane-ai] [data-test=fold-botreview]")
+                page.wait_for_timeout(800)
+                shot(page, errs, "44_dash_ai", width)
                 ctx.close()
 
             browser.close()

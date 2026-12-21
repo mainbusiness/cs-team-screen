@@ -1352,7 +1352,7 @@
   function parseHash() {
     const p = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
     if (p[0] === 'users') return { view: 'users' };
-    if (p[0] === 'dash') return { view: 'dash', sub: p[1] || '' };
+    if (p[0] === 'dash') return { view: 'dash', sub: p[1] || '', fold: p[2] || '' };      // #/dash/<tab>/<section> opens that section (2026-12-21)
     if (p[0] === 'zip') return { view: 'zip', brand: p[1] };
     if (p[0] === 'settings') return { view: 'settings', brand: p[1] };
     if (p[0] === 'b' && p[1]) {
@@ -1407,7 +1407,7 @@
       $('users-pane').hidden = true;
       $('settings-pane').hidden = true;
       document.body.className = 'view-dash';
-      renderTop(); renderBanners(); Dash.show(r.sub, wasDash); Assist.sync();
+      renderTop(); renderBanners(); Dash.show(r.sub, wasDash, r.fold); Assist.sync();
       return;
     }
     if (r.view === 'users') {
@@ -6850,7 +6850,7 @@
       const nc = S.me.brands.filter(function (b) { return !b.connected; }).map(function (b) { return brandName(b.id); });
       el = h('div', { class: 'dash-card ain-card', id: 'ai-notes', 'data-test': 'ai-notes' },
         h('h3', { text: t('ain_title') }),
-        h('p', { class: 'muted small ain-help', 'data-test': 'ai-notes-help', text: t('ain_help') }),
+        infoTip(h('p', { class: 'ain-help', 'data-test': 'ai-notes-help', text: t('ain_help') }), 'ai-notes-info'),
         ta,
         hint,
         h('div', { class: 'ain-row' }, h('label', { class: 'small' }, t('ain_scope') + ' ', sel), pick, fileChip, count, btn),
@@ -7034,7 +7034,7 @@
       el = h('div', { class: 'dash-card sysreq-card', id: 'sysreq', 'data-test': 'sysreq', 'data-kind': 'change' },
         h('h3', { text: L.title }),
         h('div', { class: 'sysreq-kinds', role: 'group', 'aria-label': L.kind, 'data-test': 'sysreq-kinds' }, kbtns.change, kbtns.data),
-        help,
+        infoTip(help, 'sysreq-info'),
         ta,
         h('div', { class: 'ain-row' }, h('label', { class: 'small' }, L.brand + ' ', sel), h('label', { class: 'small' }, L.ticket + ' ', tin), count, btn),
         h('div', { class: 'sysreq-status small', role: 'status', 'aria-live': 'polite', 'data-test': 'sysreq-status', hidden: true }),
@@ -7381,7 +7381,7 @@
       root.append(h('div', { class: 'dash-head sales-head' }, h('h2', { 'data-test': 'sales-title', text: sl('b_title') }),
         h('button', { class: 'btn small', type: 'button', 'data-test': 'sales-refresh', text: sl('b_refresh'), onclick: function () { load(); } }),
         sheet ? h('a', { class: 'btn small ghost', href: sheet, target: '_blank', rel: 'noopener noreferrer', 'data-test': 'sales-sheet', text: '📄 ' + sl('b_sheet') }) : null));
-      root.append(h('p', { class: 'muted small', text: sl('b_sub') }), h('p', { class: 'muted small', 'data-test': 'sales-defaults', text: sl('b_defaults', { h: D.cfg.windowHours || 72 }) }));
+      root.append(infoTip([sl('b_sub'), h('div', { 'data-test': 'sales-defaults', text: sl('b_defaults', { h: D.cfg.windowHours || 72 }) })], 'sales-info'));
       if (!D.loaded) { root.append(h('div', { class: 'skeleton' })); return; }
       D.errs.forEach(function (b) { root.append(h('div', { class: 'err-box', text: sl('err_load', { b: brandName(b) }) })); });
       if (D.msg) root.append(h('div', { class: 'note-box', role: 'status', text: D.msg }));
@@ -7424,7 +7424,7 @@
         if (D.open[s.id]) body.append(h('tr', { class: 'sale-proof-row', 'data-test': 'sale-proof-row' }, h('td', { colspan: String(cols.length) }, proofBox(s))));
       });
       tb.append(body);
-      box.append(tb);
+      box.append(tb, capRows(body, 'sales', 7) || '');
       return box;
     }
     function actions(s) {
@@ -7470,7 +7470,7 @@
       return box;
     }
     function summary() {
-      const box = h('div', { class: 'sales-sum', 'data-test': 'sales-summary' }, h('h3', { text: sl('sum_head') }), h('p', { class: 'muted small', text: sl('sum_note') }));
+      const box = h('div', { class: 'sales-sum', 'data-test': 'sales-summary' }, h('h3', { text: sl('sum_head') }), infoTip(sl('sum_note'), 'sales-sum-info'));
       const by = {};
       D.summary.forEach(function (s) {
         if ((F.brand !== 'all' && s._brand !== F.brand) || (F.agent !== 'all' && s.agent !== F.agent)) return;
@@ -7497,7 +7497,7 @@
       const oldest = Object.keys(D.scan).map(function (b) { return D.scan[b] && D.scan[b].ageMin; }).filter(function (m) { return typeof m === 'number'; });
       box.append(h('div', { class: 'dash-head' }, h('h3', { text: sl('s_head') + (D.sug.length ? ' (' + D.sug.length + ')' : '') }),
         h('button', { class: 'btn small', type: 'button', 'data-test': 'sug-scan', text: sl('s_scan'), onclick: scanNow }),
-        h('span', { class: 'muted small', text: oldest.length ? sl('s_scanned', { m: Math.max.apply(null, oldest) }) : sl('s_never') })), h('p', { class: 'muted small', text: sl('s_sub') }));
+        h('span', { class: 'muted small', text: oldest.length ? sl('s_scanned', { m: Math.max.apply(null, oldest) }) : sl('s_never') })), infoTip(sl('s_sub'), 'sug-info'));
       if (!D.sug.length) { box.append(h('div', { class: 'muted', 'data-test': 'sug-empty', text: sl('s_empty') })); return box; }
       const tb = h('table', { class: 'dash-table sale-table', 'data-test': 'sug-table' });
       const body = h('tbody');
@@ -7517,7 +7517,7 @@
             h('button', { class: 'btn small ghost', type: 'button', 'data-test': 'sug-dismiss', text: sl('s_dismiss'), onclick: function () { dismiss(s); } })))));
       });
       tb.append(body);
-      box.append(h('div', { class: 'table-wrap' }, tb));
+      box.append(h('div', { class: 'table-wrap' }, tb), capRows(body, 'sales-sug', 6) || '');
       return box;
     }
     async function credit(s, agent) {
@@ -7534,7 +7534,9 @@
       await load();
     }
     function mount(el) { root = el; D.loaded = false; paint(); load(); }
-    return { mount: mount };
+    /** The board's folded row: sales waiting for a manager's decision (null until the first read). */
+    function pending() { return D.loaded ? D.sales.filter(function (s) { return s.effective === 'review'; }).length : null; }
+    return { mount: mount, pending: pending };
   })();
 
   /**
@@ -7545,6 +7547,91 @@
    *  - playbooks(): the four escalation playbooks + the subscription-retention card, a collapsed card inside every open ticket (agents too).
    * Targets and business hours come from the server (config values); nothing here is hard-coded except the wording.
    */
+  /**
+   * Managers' board layout helpers (Owner, 2026-12-21: "מחולק לפי נושאים, פחות טקסט, collapsible, רשימות ארוכות מקוצרות").
+   *  - Fold.get(key, ...) = ONE <details> card per key, built once and reused on every repaint (its open state never flickers; inputs
+   *    inside it are never re-created). The open state is remembered per key in localStorage. The closed row carries one number
+   *    (sumFn), refreshed by a MutationObserver on the body, so a module that repaints on its own timer updates its row too.
+   *  - capRows(tbody, key) = the first rows + "הצג הכל (N)"; the choice is kept per key across repaints (session).
+   *  - infoTip(text) = an explanation behind ⓘ instead of a paragraph on the screen.
+   */
+  const Fold = (function () {
+    const KEY = 'cs.dash.fold';
+    const map = {};
+    function saved() { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
+    function remember(k, open) { try { const s = saved(); s[k] = open ? 1 : 0; localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private mode: open state lives only in this tab */ } }
+    function paintSum(f) {
+      let v = null;
+      try { v = f.sumFn ? f.sumFn(f) : null; } catch (e) { v = null; }
+      const txt = v && typeof v === 'object' ? v.t : v;
+      const cls = 'dz-num' + (v && typeof v === 'object' && v.c ? ' ' + v.c : '');
+      if (f.num.textContent !== (txt || '')) f.num.textContent = txt || '';
+      if (f.num.className !== cls) f.num.className = cls;
+      f.num.hidden = !txt;
+    }
+    function get(k, title, defOpen, sumFn) {
+      let f = map[k];
+      if (f) { if (title && f.title.textContent !== title) f.title.textContent = title; if (sumFn) f.sumFn = sumFn; return f; }
+      const s = saved();
+      const num = h('span', { class: 'dz-num', 'data-test': 'fold-num', hidden: true });
+      const ttl = h('span', { class: 'dz-title', text: title });
+      const sum = h('summary', { class: 'dz-head', 'data-test': 'fold-head' }, ttl, num, h('span', { class: 'dz-chev', 'aria-hidden': 'true' }));
+      const body = h('div', { class: 'dz-body', 'data-test': 'fold-body' });
+      const el = h('details', { class: 'dz-fold', id: 'fold-' + k, 'data-fold': k, 'data-test': 'fold-' + k, open: Object.prototype.hasOwnProperty.call(s, k) ? !!s[k] : !!defOpen }, sum, body);
+      f = map[k] = { el: el, body: body, num: num, title: ttl, sumFn: sumFn || null, user: false, raf: 0 };
+      sum.addEventListener('click', function () { f.user = true; }, true);     // only a manager's own click is remembered, never the default
+      el.addEventListener('toggle', function () { if (f.user) { f.user = false; remember(k, el.open); } });
+      new MutationObserver(function () {
+        if (f.raf) return;
+        f.raf = requestAnimationFrame(function () { f.raf = 0; paintSum(f); });
+      }).observe(body, { childList: true, subtree: true, characterData: true });
+      paintSum(f);
+      return f;
+    }
+    /** Put `child` as the fold's content (a module's persistent element): moved in only when it is not there already. */
+    function put(f, child) { if (child && child.parentNode !== f.body) { clear(f.body); f.body.append(child); } return f.el; }
+    function openTo(k) {
+      const f = map[k];
+      if (!f) return false;
+      if (!f.el.open) { f.el.open = true; remember(k, true); }
+      return true;
+    }
+    function refresh() { Object.keys(map).forEach(function (k) { paintSum(map[k]); }); }
+    return { get: get, put: put, openTo: openTo, refresh: refresh, has: function (k) { return !!map[k]; } };
+  })();
+  const CapAll = {};
+  /** Long tables show their first `n` rows (a row marked .on always shows) + a "show all (N)" button; rows that belong to the
+   *  row above them (.det-row, .sale-proof-row) follow it. Returns the button, or null when the table is short. */
+  function capRows(tbody, key, n) {
+    n = n || 6;
+    const rows = Array.prototype.slice.call(tbody.children);
+    const main = rows.filter(function (r) { return !r.classList.contains('det-row') && !r.classList.contains('sale-proof-row'); });
+    if (main.length <= n + 1) return null;                        // one hidden row is not worth a button
+    const btn = h('button', { type: 'button', class: 'btn small ghost dz-more', 'data-test': 'show-all', 'data-key': key });
+    function apply() {
+      let i = -1, hide = false;
+      rows.forEach(function (r) {
+        const isMain = main.indexOf(r) >= 0;
+        if (isMain) { i++; hide = !CapAll[key] && i >= n && !r.classList.contains('on'); }
+        r.hidden = hide;
+      });
+      btn.textContent = CapAll[key] ? (LANG === 'en' ? 'Show less' : 'הצג פחות') : (LANG === 'en' ? 'Show all (' + main.length + ')' : 'הצג הכל (' + main.length + ')');
+      btn.setAttribute('aria-expanded', CapAll[key] ? 'true' : 'false');
+    }
+    btn.addEventListener('click', function () { CapAll[key] = !CapAll[key]; apply(); });
+    apply();
+    return btn;
+  }
+  /** An explanation behind ⓘ (closed by default) — the screen shows a title and a number, the "how it is counted" waits here. */
+  function infoTip(text, test) {
+    if (!text) return null;
+    const kids = Array.isArray(text) ? text : [text];
+    return h('details', { class: 'dz-info', 'data-test': test || 'info' },
+      h('summary', { 'aria-label': LANG === 'en' ? 'How this is counted' : 'איך זה נספר' }, h('span', { class: 'dz-i', 'aria-hidden': 'true', text: 'ⓘ' }),
+        h('span', { class: 'dz-i-l', text: LANG === 'en' ? 'How it is counted' : 'איך זה נספר' })),
+      h('div', { class: 'dz-info-t' }, kids.map(function (x) { return typeof x === 'string' ? h('div', { text: x }) : x; })));
+  }
+
   const Sla = (function () {
     const HE = {
       title: 'SLA: זמני מענה', sub: 'מענה ראשון עד {f} שעות עבודה · סגירה עד {r} שעות', hours: 'שעות עבודה: {h} ({s})', refresh: 'מתעדכן כל דקה',
@@ -7680,7 +7767,7 @@
           h('td', null, h('a', { class: 'btn small', href: '#/b/' + encodeURIComponent(a.brand) + '/t/' + encodeURIComponent(a.id), text: L.open_ticket }))));
       });
       tb.append(body);
-      box.append(h('div', { class: 'table-wrap' }, tb));
+      box.append(h('div', { class: 'table-wrap' }, tb), capRows(body, 'disp-overdue') || '');
       if (dz.overdue_more) box.append(h('div', { class: 'muted small', text: d('disp_more', { n: dz.overdue_more }) }));
       return box;
     }
@@ -7719,7 +7806,7 @@
             h('td', null, h('a', { class: 'btn small', href: '#/b/' + encodeURIComponent(a.brand) + '/t/' + encodeURIComponent(a.id), text: L.open_ticket }))));
         });
         tb.append(body);
-        st.el.append(h('div', { class: 'table-wrap' }, tb));
+        st.el.append(h('div', { class: 'table-wrap' }, tb), capRows(body, 'sla-alerts') || '');
         if (x.alerts_more) st.el.append(h('div', { class: 'muted small', text: d('alerts_more', { n: x.alerts_more }) }));
       }
       const ag = Object.keys(x.agents || {}).filter(function (a) { const v = x.agents[a]; return v.first_reply.n || v.resolution.n; });
@@ -7735,8 +7822,8 @@
         tb.append(body);
         st.el.append(h('div', { class: 'table-wrap' }, tb));
       }
-      st.el.append(h('div', { class: 'muted small sla-def', 'data-test': 'sla-def', text: d('hours', { h: hoursText(x.config), s: x.config.hours_source }) }),
-        h('div', { class: 'muted small', text: L.method }));
+      st.el.append(infoTip([d('sub', { f: x.config.first_reply_bh_h, r: x.config.resolution_h }),      // 2026-12-21: the method behind ⓘ, not under the table
+        h('div', { class: 'sla-def', 'data-test': 'sla-def', text: d('hours', { h: hoursText(x.config), s: x.config.hours_source }) }), L.method], 'sla-info'));
     }
     /** ONE element, built once. Asking for it again repaints only when the answer (or the error) changed. */
     function section() {
@@ -7824,7 +7911,8 @@
       if (!isCancel && !subsNone) det.append(retCard);
       return det;
     }
-    return { banner: banner, section: section, start: start, load: load, playbooks: playbooks, setDash: setDash };
+    return { banner: banner, section: section, start: start, load: load, playbooks: playbooks, setDash: setDash,
+      totals: function () { return st.data ? st.data.total : null; } };          // the board's folded row: breaching / about to breach
   })();
 
   /**
@@ -7958,7 +8046,7 @@
       if (dr && dr.done) return h('div', { class: 'q-status ok', 'data-test': 'quality-status', 'data-state': 'done', text: f('st_done', { by: dr.done_by_name, t: dm(dr.done_at) }) });
       if (!n) return h('div', { class: 'q-status', 'data-test': 'quality-status', 'data-state': 'empty', text: L.st_none });
       return h('div', { class: 'q-status wait', 'data-test': 'quality-status', 'data-state': 'waiting' }, h('span', { text: f('st_wait', { n: n, r: rated }) }), ' ',
-        h('a', { class: 'btn small primary', href: '#/dash/quality', 'data-test': 'quality-open', text: L.open_check }));
+        h('a', { class: 'btn small primary', href: '#/dash/quality/q-check', 'data-test': 'quality-open', text: L.open_check }));
     }
     function paintSum() {
       const el = st.sumEl;
@@ -7988,7 +8076,7 @@
           h('td', { text: a.today_sends + ' · ' + a.today_untouched })));
       });
       tb.append(body);
-      el.append(h('div', { class: 'table-wrap' }, tb), h('p', { class: 'muted small q-def', 'data-test': 'quality-def', text: L.def }));
+      el.append(h('div', { class: 'table-wrap' }, tb), infoTip(h('p', { class: 'q-def', 'data-test': 'quality-def', text: L.def }), 'quality-info'));
     }
 
     // ---------------- the check pane (#/dash/quality)
@@ -8005,7 +8093,7 @@
       if (r.day === r.today) { st.board = r; st.boardSig = JSON.stringify([r.day_rec, r.agents, r.history]); paintSum(); }
       root.append(h('div', { class: 'dash-head' }, h('h2', { text: L.pane_title + ' — ' + r.day })),
         h('p', { class: 'q-why', text: L.pane_why }),
-        h('p', { class: 'muted small', text: f('pane_how', { g: r.per_group, a: r.max_per_agent, m: r.max_total }) }));
+        infoTip(f('pane_how', { g: r.per_group, a: r.max_per_agent, m: r.max_total }), 'quality-how'));
       const days = h('div', { class: 'q-hist', 'data-test': 'quality-days' }, h('span', { class: 'muted small', text: L.day_lbl + ':' }));
       r.history.slice().reverse().forEach(function (x) {
         days.append(h('button', { type: 'button', class: 'btn small' + (x.day === r.day ? ' on' : ''), 'aria-pressed': x.day === r.day ? 'true' : 'false',
@@ -8161,7 +8249,8 @@
       return box;
     }
     function ensurePane(root) { if (st.pane === root && st.data && root.firstChild) return; openPane(root, st.day); }
-    return { can: can, start: start, ensurePane: ensurePane, banner: banner, summary: summary, loadBoard: loadBoard, openPane: openPane, loadStatus: loadStatus, tab: function () { return L.tab; } };
+    return { can: can, start: start, ensurePane: ensurePane, banner: banner, summary: summary, loadBoard: loadBoard, openPane: openPane, loadStatus: loadStatus, tab: function () { return L.tab; },
+      today: function () { return st.status || null; } };       // {n, rated, done} of today's sample: the board's folded row
   })();
 
   /**
@@ -8944,7 +9033,7 @@
       const ages = x ? Object.keys(x.brands).map(function (b) { return x.brands[b].at; }).filter(function (v) { return typeof v === 'number'; }) : [];
       cx.el.append(h('div', { class: 'live-head' }, h('h3', { text: '🚫 ' + L.cx_title }), h('span', { class: 'muted small', text: L.cx_sub }),
         ages.length ? h('span', { class: 'muted small', 'data-test': 'cx-age', text: d('cx_age', { m: Math.max(0, Math.round((x.at - Math.min.apply(null, ages)) / 60)) }) }) : null));
-      cx.el.append(h('div', { class: 'muted small cx-def', 'data-test': 'cx-def', text: d('cx_def', { h: x ? x.healthy_pct : 12, e: x ? x.excellent_pct : 8 }) }));
+      cx.el.append(infoTip(h('div', { class: 'cx-def', 'data-test': 'cx-def', text: d('cx_def', { h: x ? x.healthy_pct : 12, e: x ? x.excellent_pct : 8 }) }), 'cx-info'));
       if (cx.err) cx.el.append(h('div', { class: 'err-box', role: 'alert', 'data-test': 'cx-err', text: cx.err }));
       if (!x) { cx.el.append(h('div', { class: 'muted small', text: L.cx_loading }), h('div', { class: 'skeleton' })); return; }
       const all = Object.keys(x.brands);
@@ -8967,7 +9056,7 @@
       all.forEach(function (b) { mrow.append(cxMonthCard(b, x.brands[b], x)); });
       cx.el.append(mrow);
       const churnSrc = x.sources.churn_pct || x.sources.churn || x.sources.month;
-      if (churnSrc) cx.el.append(h('div', { class: 'muted small cx-src', 'data-test': 'cx-src-churn', dir: 'auto', text: churnSrc }));
+      if (churnSrc) cx.el.append(infoTip(h('div', { class: 'cx-src', 'data-test': 'cx-src-churn', dir: 'auto', text: churnSrc }), 'cx-src-info'));
       const withRows = all.filter(function (b) { return Object.keys(x.brands[b].rows || {}).length; });
       if (!withRows.length) return;
       // B. the chosen day: totals over the brands, per brand, per agent
@@ -8975,15 +9064,16 @@
       const dayName = cxDay(day) + (day === x.dates[0] ? ' (' + L.cx_today + ')' : '');
       cx.el.append(h('h4', { 'data-test': 'cx-day-title', text: d('cx_day_h', { d: dayName }) }));
       const cards = h('div', { class: 'cx-cards' });
+      const srcs = [];
       CX_FIELDS.forEach(function (k) {
         const miss = T[k + '_missing'] || [];
         const src = k === 'team_total' ? L.cx_src_team_total : x.sources[k];
         cards.append(h('div', { class: 'cx-card' + (k === 'team_total' ? ' total' : ''), 'data-test': 'cx-' + k },
           h('div', { class: 'v', text: cxN(T[k]) }), h('div', { class: 'l', text: L['cx_' + k] }),
-          miss.length ? h('div', { class: 'small cx-miss', 'data-test': 'cx-miss', text: d('cx_without', { b: miss.map(brandName).join(', ') }) }) : null,
-          src ? h('div', { class: 'muted small cx-src', 'data-test': 'cx-src', dir: 'auto', text: src }) : null));     // the engine writes these in Hebrew
+          miss.length ? h('div', { class: 'small cx-miss', 'data-test': 'cx-miss', text: d('cx_without', { b: miss.map(brandName).join(', ') }) }) : null));
+        if (src) srcs.push(h('div', { class: 'cx-src', 'data-test': 'cx-src', 'data-k': k }, h('b', { text: L['cx_' + k] + ': ' }), h('span', { dir: 'auto', text: src })));   // the engine writes these in Hebrew
       });
-      cx.el.append(cards);
+      cx.el.append(cards, srcs.length ? infoTip(srcs, 'cx-srcs-info') : '');
       // Owner, 2026-12-03 (the team call, the number Lihi reads): the day's team+bot cancels split by the provider they happened in.
       // The bug this fixes: only Kaching was counted, so celesta and rozela (Loop) read 0 cancels EVERY day while agents cancelled all
       // week. An engine without the field shows nothing here - never three zeros, which would repeat the very lie we are fixing.
@@ -8998,7 +9088,7 @@
         });
         cx.el.append(pr);
         if ((T.prov_missing || []).length) cx.el.append(h('div', { class: 'small cx-miss', 'data-test': 'cx-prov-miss', text: d('cx_without', { b: T.prov_missing.map(brandName).join(', ') }) }));
-        cx.el.append(h('div', { class: 'muted small cx-src', 'data-test': 'cx-prov-src', dir: 'auto', text: x.sources.subs_by_provider || L.cx_prov_why }));
+        cx.el.append(infoTip(h('div', { class: 'cx-src', 'data-test': 'cx-prov-src', dir: 'auto', text: x.sources.subs_by_provider || L.cx_prov_why }), 'cx-prov-info'));
       }
       if (withRows.length > 1) {
         const tb = h('table', { class: 'dash-table', 'data-test': 'cx-brand-table' }, h('thead', null, h('tr', null,
@@ -9027,7 +9117,7 @@
         cx.el.append(h('div', { class: 'table-wrap' }, tb));
       }
       if (x.unnamed) cx.el.append(h('div', { class: 'small', 'data-test': 'cx-unnamed', text: d('cx_unnamed', { n: x.unnamed }) }));
-      cx.el.append(h('div', { class: 'muted small cx-src', text: L.cx_agents_note }));
+      cx.el.append(infoTip(L.cx_agents_note, 'cx-agents-info'));
       // C. the last 14 days (one brand or all); a day is a button that shows that day above
       const sel = h('select', { 'aria-label': L.brand_col, 'data-test': 'cx-brand-sel' }, h('option', { value: 'all', text: L.all_brands }),
         withRows.map(function (b) { return h('option', { value: b, text: brandName(b), selected: cx.brand === b ? 'selected' : null }); }));
@@ -9045,7 +9135,7 @@
           CX_FIELDS.map(function (k) { return h('td', { 'data-k': k }, k === 'team_total' ? h('b', { text: cxN(r[k]) }) : cxN(r[k])); })));
       });
       tb.append(body);
-      cx.el.append(h('div', { class: 'table-wrap' }, tb));
+      cx.el.append(h('div', { class: 'table-wrap' }, tb), capRows(body, 'cx-days', 7) || '');
     }
     /** Why customers cancel a subscription (Owner, 2026-11-01: "חמש הקטגוריות הכי מרכזיות והכי נפוצות של ביטול מנוי"). The weekly run (Fridays 02:00 Israel)
      *  reads every conversation in which a customer asked to cancel a subscription and stores the reason; this card shows the five categories (fixed from
@@ -9151,7 +9241,7 @@
         h('td', { 'data-l': CRL.col_change }, change(no, prev ? (prev.counts.other || 0) + (prev.counts.not_stated || 0) : 0)), h('td', { 'data-l': CRL.col_quotes }, quotes('other'))));
       tb.append(body);
       cr.el.append(h('div', { class: 'table-wrap' }, tb));
-      cr.el.append(h('div', { class: 'muted small cr-how', 'data-test': 'cr-how', text: crT('how', { m: x.model || 'AI' }) }));
+      cr.el.append(infoTip(h('div', { class: 'cr-how', 'data-test': 'cr-how', text: crT('how', { m: x.model || 'AI' }) }), 'cr-info'));
     }
 
     /** Save Lab (Owner, 2026-11-28: "ושים גם בממשק המנהלים שיהיה לנו בקרה על זה, לראות את הנתונים של זה"; deliverables/save_lab_spec.md §3,
@@ -9420,7 +9510,8 @@
       if (!force && sig === sl.sig) return;
       sl.sig = sig;
       clear(sl.el);
-      sl.el.append(h('div', { class: 'live-head' }, h('h3', { text: '🧪 ' + SLL.title }), h('span', { class: 'muted small', text: SLL.sub + (isViewer() ? ' · ' + SLL.ro : '') })));
+      add(sl.el, [h('div', { class: 'live-head' }, h('h3', { text: '🧪 ' + SLL.title }), h('span', { class: 'muted small', text: SLL.sub + (isViewer() ? ' · ' + SLL.ro : '') })),
+        isViewer() ? h('span', { class: 'chip outline', 'data-test': 'sl-ro', text: SLL.ro }) : null]);   // the head is the fold's row now: "read only" stays on screen
       if (sl.err) sl.el.append(h('div', { class: 'err-box', role: 'alert', 'data-test': 'sl-err', text: sl.err }));
       if (!x) { sl.el.append(h('div', { class: 'muted', 'data-test': 'sl-loading', text: SLL.loading })); return; }
       const brands = Object.keys(x.brands || {});
@@ -9456,7 +9547,7 @@
         sl.el.append(h('div', { class: 'row-btns start cr-ctl' }, bsel));
       }
       sl.el.append(slBrand(sl.brand, x.brands[sl.brand], x.thin_n || 30));
-      sl.el.append(h('div', { class: 'muted small cr-how', 'data-test': 'sl-how', text: slT('how', { n: x.thin_n || 30 }) }));
+      sl.el.append(infoTip(h('div', { class: 'cr-how', 'data-test': 'sl-how', text: slT('how', { n: x.thin_n || 30 }) }), 'sl-info'));
     }
     async function loadSl(force) {
       if (!(S.me.is_admin || isViewer()) || sl.busy) return;
@@ -9581,7 +9672,7 @@
       sec = Math.round(sec);
       if (sec < 60) return sec + ' ' + L.s;
       if (sec < 3600) return Math.round(sec / 60) + ' ' + L.m;
-      const hh = Math.floor(sec / 3600), mm = Math.round((sec % 3600) / 60);
+      const tm = Math.round(sec / 60), hh = Math.floor(tm / 60), mm = tm % 60;    // round once: 6:59.6 is 7:00, never "6:60" (2026-12-21)
       return hh + ':' + (mm < 10 ? '0' : '') + mm + ' ' + L.h;
     }
     function pctS(p) { return p === null || p === undefined ? '—' : p + '%'; }
@@ -9669,8 +9760,8 @@
       const sv = x.service;
       if (!sv || (!sv.brands.length && !sv.missing.length)) return null;
       const hh = sv.close_hour || 17, T = sv.total || {};
-      const box = h('div', { class: 'dash-card service', 'data-test': 'service' }, h('h3', { text: d('sv_title', { h: hh }) }),
-        h('div', { class: 'muted small', 'data-test': 'service-def', text: d('sv_def', { h: hh, d: sv.day }) }));
+      const box = h('div', { class: 'dash-card service', 'data-test': 'service' }, h('h3', { text: d('sv_title', { h: hh }) }));
+      const why = [h('div', { 'data-test': 'service-def', text: d('sv_def', { h: hh, d: sv.day }) })];
       if (sv.missing.length) box.append(h('div', { class: 'chip outline', 'data-test': 'service-wait', text: d('sv_wait', { b: sv.missing.map(brandName).join(', ') }) }));
       if (sv.email_unknown.length) box.append(h('div', { class: 'chip warn-chip', 'data-test': 'service-mail-off', text: d('sv_mail_off', { b: sv.email_unknown.map(brandName).join(', ') }) }));
       if (!sv.brands.length) return box;
@@ -9694,8 +9785,8 @@
       box.append(row);
       // \u26d4 the label alone was read as "the customer never got an answer" (the CS team, 2026-12-04) - the sentence that
       // says otherwise sits right under the number, not in a tooltip nobody opens
-      if (hasFiled) box.append(h('div', { class: 'muted small', 'data-test': 'service-closed-note', text: L.sv_closed_note }),
-        h('div', { class: 'muted small', 'data-test': 'service-filed-note', text: L.sv_filed_note }));
+      if (hasFiled) { box.append(h('div', { class: 'muted small', 'data-test': 'service-closed-note', text: L.sv_closed_note })); why.push(h('div', { 'data-test': 'service-filed-note', text: L.sv_filed_note })); }
+      box.append(infoTip(why, 'service-info'));
       if (!T.unanswered && !sv.missing.length) box.append(h('div', { class: 'verified', 'data-test': 'service-all-ok', text: '✓ ' + L.sv_all_ok }));
       if (serious && !T.closed) box.append(h('div', { class: 'verified', 'data-test': 'service-closed-ok', text: '✓ ' + L.sv_closed_ok }));
       const tb = h('table', { class: 'dash-table', 'data-test': 'service-table' }, h('thead', null, h('tr', null, [L.brand_col].concat(TKEYS.map(function (k) { return d('sv_' + k, { h: hh }); })).map(function (c) { return h('th', { text: c }); }))));
@@ -9886,46 +9977,180 @@
       box.append(h('div', { class: 'src-split' }, pieBox, h('div', { class: 'table-wrap' }, tb)));
       return box;
     }
-    /** The pane holds two parts: the numbers (rebuilt on every 30 s refresh) and the AI notes card (built once — the 30 s refresh must
-     *  never rebuild a textarea a manager is typing in; build-rules §1ב). */
-    // Owner, 2026-11-12: "the most important first, the rest in a separate tab". Three panes in one board: the main view (what a decision needs:
-    // response times, the quality check, the open backlog, did every ticket get an answer), the daily quality check, and "נתונים נוספים"
-    // (everything else, moved — nothing deleted). The panes are built once; a tab switch only toggles `hidden`.
+    // Owner, 2026-12-21: "תעשה את החלק של המנהלים הרבה יותר מסודר... מחולק לפי נושאים... פחות טקסט... collapsible... שעות העבודה של
+    // הנציגים צריכות להיות למעלה". Four topic tabs (was: עיקרי / בדיקת איכות / נתונים נוספים). Every section is a Fold: the panes and the
+    // folds are built ONCE; a 30 s refresh only refills the bodies the board draws itself (modules with inputs - sales, AI notes, system
+    // requests, the quality check - are mounted once and never moved). Nothing was deleted; every piece lives in exactly one tab.
+    const TABS = LANG === 'en'
+      ? { '': 'Main', subs: 'Cancellations, subscriptions & orders', quality: 'Agent quality', ai: 'AI & system' }
+      : { '': 'עיקרי', subs: 'ביטולים, מנויים והזמנות', quality: 'איכות נציגים', ai: 'AI ומערכת' };
+    const FT = LANG === 'en' ? {
+      hours: 'Work hours', detail: 'When they worked + details', sla: 'Response times (SLA)', live: 'Open now', service: 'Did every ticket get an answer?',
+      brands: 'By brand', cx: 'Cancellations', cr: 'Why they cancel', sl: 'Save Lab (save offers)', bh: 'Kaching billing', sales: 'Sales and bonuses',
+      q_score: 'Quality per agent (7 days)', q_check: 'Today\'s quality check', digest: 'End-of-day messages to the team', sources: 'Answered and closed by source',
+      kpis: 'KPIs vs the market', bot: 'Bot fix of the day', ainotes: 'Notes to the AI', sysreq: 'System change requests',
+      s_hours: '{n} agents · {t}', s_days: '{n} days', s_none: 'Nobody worked in this range', s_breach: '{b} breaching · {k} about to', s_open: '{n} open',
+      s_unans: '{n} unanswered', s_all_ans: '✓ all answered', s_recv: '{n} received', s_cx: '{d}: {n} cancellations', s_cr: '{n} cancels read', s_sl: '{n} live tests',
+      s_bh: '{n} failed charges', s_sales: '{n} waiting for approval', s_q_done: '✓ today\'s check done', s_q_wait: '{r} of {n} rated', s_ans: '{n} answered',
+      s_frt: 'first reply {t}', s_bot: '{n} changes proposed', s_sugg: '{n} suggestions', s_req: '{n} requests', more_days: 'Range: {r}', idle: '{n} more with no activity'
+    } : {
+      hours: 'שעות עבודה', detail: 'מתי עבדו ופירוט', sla: 'זמני מענה (SLA)', live: 'פתוחות עכשיו', service: 'פניות היום: קיבלו מענה?',
+      brands: 'לפי מותג', cx: 'ביטולים', cr: 'למה מבטלים', sl: 'ניסויי שימור (Save Lab)', bh: 'חיובים בקאצ׳ינג', sales: 'מכירות ובונוסים',
+      q_score: 'ציון איכות לפי נציג (7 ימים)', q_check: 'בדיקת האיכות של היום', digest: 'הודעות סוף יום לצוות', sources: 'מענה וסגירה לפי מקור',
+      kpis: 'מדדים מול השוק', bot: 'תיקון לבוט היום', ainotes: 'הערות ל-AI', sysreq: 'הצעות לשיפור המערכת',
+      s_hours: '{n} נציגים · {t}', s_days: '{n} ימים', s_none: 'אף נציג לא עבד בטווח הזה', s_breach: '{b} חורגות · {k} קרובות', s_open: '{n} פתוחות',
+      s_unans: '{n} בלי מענה', s_all_ans: '✓ כולן נענו', s_recv: 'נכנסו {n}', s_cx: '{d}: {n} ביטולים', s_cr: '{n} ביטולים נקראו', s_sl: '{n} ניסויים פעילים',
+      s_bh: '{n} חיובים נכשלו', s_sales: '{n} ממתינות לאישור', s_q_done: '✓ הבדיקה של היום הושלמה', s_q_wait: 'דורגו {r} מתוך {n}', s_ans: 'נענו {n}',
+      s_frt: 'מענה ראשון {t}', s_bot: '{n} שינויים מוצעים', s_sugg: '{n} הצעות', s_req: '{n} בקשות', more_days: 'טווח: {r}', idle: 'ועוד {n} בלי פעילות'
+    };
+    function ft(k, v) { let s = FT[k] || k; Object.keys(v || {}).forEach(function (a) { s = s.split('{' + a + '}').join(String(v[a])); }); return s; }
+    function canSubs() { return !!(S.me.is_admin || isViewer()); }
+    function canAi() { return !!(S.me.is_admin || BotReview.can()); }
+    function tabOk(k) { return k === '' || k === 'quality' || (k === 'subs' && canSubs()) || (k === 'ai' && canAi()); }
+    function domN(f, sel) { return f.body.querySelectorAll(sel).length; }
+    /** The folded row of each section: ONE number (or a short state), from the data the section already holds. */
+    const SUM = {
+      hours: function () {
+        const x = st.data;
+        if (!x) return null;
+        const on = x.agents.filter(function (a) { return a.active_s > 0; });
+        return on.length ? ft('s_hours', { n: on.length, t: fmtS(on.reduce(function (s, a) { return s + a.active_s; }, 0)) }) : ft('s_none');
+      },
+      sla: function () {
+        const t = Sla.totals();
+        if (!t) return null;
+        return { t: ft('s_breach', { b: t.breach || 0, k: t.risk || 0 }), c: t.breach ? 'bad' : t.risk ? 'warn' : 'ok' };
+      },
+      live: function () { return live.data && live.data.total ? ft('s_open', { n: live.data.total.total }) : null; },
+      service: function () {
+        const sv = st.data && st.data.service;
+        if (!sv || !sv.total || !sv.brands.length) return null;
+        const n = sv.total.unanswered || 0;
+        return n ? { t: ft('s_unans', { n: n }), c: 'bad' } : { t: ft('s_all_ans'), c: 'ok' };
+      },
+      brands: function () {
+        const x = st.data;
+        if (!x) return null;
+        return ft('s_recv', { n: Object.keys(x.brands).reduce(function (s, b) { return s + (x.brands[b].received || 0); }, 0) });
+      },
+      cx: function () {
+        const x = cx.data;
+        if (!x || !x.day || !x.total || !x.total[x.day] || x.total[x.day].team_total === null || x.total[x.day].team_total === undefined) return null;
+        return ft('s_cx', { d: x.day === x.dates[0] ? L.cx_today : cxDay(x.day), n: x.total[x.day].team_total });
+      },
+      cr: function () { const s0 = cr.data ? crSlice(cr.data) : null; return s0 && s0.cur ? ft('s_cr', { n: s0.cur.read || 0 }) : null; },
+      sl: function () {
+        const x = sl.data;
+        if (!x) return null;
+        let n = 0;
+        Object.keys(x.brands || {}).forEach(function (b) { const d0 = x.brands[b].data; if (d0) n += slArmsOf(d0).filter(function (a) { return a.status === 'live'; }).length; });
+        return ft('s_sl', { n: n });
+      },
+      bh: function () {
+        if (!bh.data) return null;
+        let n = 0, any = false;
+        Object.keys(bh.data.brands || {}).forEach(function (b) { const v = ((bh.data.brands[b] || {}).billing || {}).failed; if (typeof v === 'number') { n += v; any = true; } });
+        return any ? ft('s_bh', { n: Math.round(n) }) : null;
+      },
+      sales: function () { const n = SalesBoard.pending(); return n === null ? null : { t: ft('s_sales', { n: n }), c: n ? 'warn' : '' }; },
+      'q-score': function () {
+        const q = Quality.today();
+        if (!q) return null;
+        if (q.done) return { t: ft('s_q_done'), c: 'ok' };
+        return q.n ? { t: ft('s_q_wait', { r: q.rated || 0, n: q.n }), c: 'warn' } : null;
+      },
+      digest: function (f) { const e = f.body.querySelector('[data-test=digest-state] span'); return e ? e.textContent : null; },
+      sources: function () { const s0 = st.data && st.data.sources; return s0 && s0.total && s0.total.answered ? ft('s_ans', { n: s0.total.answered.total || 0 }) : null; },
+      kpis: function () { const k = st.data && st.data.kpis; return k ? ft('s_frt', { t: fmtS(k.frt_human_known ? k.frt_human_s : k.frt_email_s) }) : null; },
+      botreview: function (f) { const n = domN(f, '[data-test=br-change]'); return n ? ft('s_bot', { n: n }) : null; },
+      'ai-notes': function (f) { const e = f.body.querySelector('[data-test=ai-sugg-total]'); return e ? ft('s_sugg', { n: e.textContent }) : null; },
+      sysreq: function (f) { const n = domN(f, '[data-test=sysreq-item]'); return n ? ft('s_req', { n: n }) : null; }
+    };
+    const FOLD_T = { hours: 'hours', 'work-detail': 'detail', sla: 'sla', live: 'live', service: 'service', brands: 'brands', cx: 'cx', cr: 'cr', sl: 'sl', bh: 'bh',
+      sales: 'sales', 'q-score': 'q_score', 'q-check': 'q_check', digest: 'digest', sources: 'sources', kpis: 'kpis', botreview: 'bot', 'ai-notes': 'ainotes', sysreq: 'sysreq' };
+    // what is open the first time a manager sees it: the first thing of each tab; everything else is one line with its number
+    const OPEN = { hours: 1, sla: 1, live: 1, cx: 1, 'q-score': 1, 'q-check': 1, botreview: 1 };
+    function fold(k) { return Fold.get(k, FT[FOLD_T[k]], !!OPEN[k], SUM[k] || null); }
     function parts() {
       const root = $('dash-pane');
       let main = document.getElementById('dash-main');
       if (!main) {
         clear(root);
-        main = h('div', { id: 'dash-main', 'data-test': 'dash-pane-main' });
-        root.append(h('div', { id: 'dash-headbox' }), h('nav', { id: 'dash-tabs', class: 'dash-tabs', 'data-test': 'dash-tabs' }), main,
-          h('div', { id: 'dash-quality', 'data-test': 'dash-pane-quality', hidden: true }),
-          h('div', { id: 'dash-more', 'data-test': 'dash-pane-more', hidden: true }, h('div', { id: 'dash-more-main' }),
-            h('div', { id: 'dash-sales', class: 'dash-sales' }), h('div', { id: 'dash-ai' }), h('div', { id: 'dash-sysreq' })));
+        main = h('div', { id: 'dash-main', 'data-test': 'dash-pane-main' }, h('div', { id: 'dash-notes', 'data-test': 'dash-notes' }));
+        const subs = h('div', { id: 'dash-subs', 'data-test': 'dash-pane-subs', hidden: true });
+        const qual = h('div', { id: 'dash-quality', 'data-test': 'dash-pane-quality', hidden: true });
+        const aip = h('div', { id: 'dash-aipane', 'data-test': 'dash-pane-ai', hidden: true });
+        root.append(h('div', { id: 'dash-headbox' }), h('nav', { id: 'dash-tabs', class: 'dash-tabs', 'data-test': 'dash-tabs' }), main, subs, qual, aip);
+        // MAIN: work hours first (Guy: "אני רוצה לראות כמה הם עבדו, בפשטות"), the details folded under it; response times; open now;
+        // did every ticket get an answer; the brand cards.
+        const hf = fold('hours');
+        hf.body.append(h('div', { id: 'dash-hours', class: 'hr-list', 'data-test': 'dash-hours' }), fold('work-detail').el);
+        main.append(hf.el, fold('sla').el, fold('live').el, fold('service').el, fold('brands').el);
+        // CANCELLATIONS, SUBSCRIPTIONS AND ORDERS: cancellations, why they cancel, the save tests, Kaching billing, sales + bonuses
+        if (canSubs()) subs.append(fold('cx').el, fold('cr').el, fold('sl').el, fold('bh').el);
+        if (S.me.is_admin) { const sf = fold('sales'); sf.body.append(h('div', { id: 'dash-sales', class: 'dash-sales' })); subs.append(sf.el); }
+        // AGENT QUALITY: the score per agent, today's check, the end-of-day messages, answered / closed by source, KPIs
+        if (Quality.can()) {
+          qual.append(fold('q-score').el);
+          const qf = fold('q-check'); qf.body.append(h('div', { id: 'dash-q-check', 'data-test': 'dash-q-check' })); qual.append(qf.el);
+        }
+        if (Digest.can()) qual.append(fold('digest').el);
+        qual.append(fold('sources').el, fold('kpis').el);
+        // AI AND SYSTEM: the bot's daily fix, notes to the AI, change requests to Guy
+        if (BotReview.can()) aip.append(fold('botreview').el);
+        if (S.me.is_admin) {
+          const af = fold('ai-notes'); af.body.append(h('div', { id: 'dash-ai' })); aip.append(af.el);
+          const rf = fold('sysreq'); rf.body.append(h('div', { id: 'dash-sysreq' })); aip.append(rf.el);
+        }
       }
-      return { main: main, head: $('dash-headbox'), tabs: $('dash-tabs'), quality: $('dash-quality'), more: $('dash-more'), moreMain: $('dash-more-main'),
-        ai: $('dash-ai'), sales: $('dash-sales'), sysreq: $('dash-sysreq') };
+      return { main: main, notes: $('dash-notes'), head: $('dash-headbox'), tabs: $('dash-tabs'), subs: $('dash-subs'), quality: $('dash-quality'), ai: $('dash-aipane'),
+        qcheck: $('dash-q-check'), hours: $('dash-hours'), sales: $('dash-sales'), aiNotes: $('dash-ai'), sysreq: $('dash-sysreq') };
     }
-    const TABS = LANG === 'en' ? { '': 'Main', quality: 'Daily quality check', more: 'More data' } : { '': 'עיקרי', quality: 'בדיקת איכות יומית', more: 'נתונים נוספים' };
     function paintTabs() {
       const pp = parts();
       clear(pp.tabs);
-      ['', 'quality', 'more'].forEach(function (k) {
-        if (k === 'quality' && !Quality.can()) return;
+      ['', 'subs', 'quality', 'ai'].forEach(function (k) {
+        if (!tabOk(k)) return;
         const on = st.sub === k;
         pp.tabs.append(h('a', { class: 'dash-tab' + (on ? ' on' : ''), href: '#/dash' + (k ? '/' + k : ''), 'aria-current': on ? 'page' : null, 'data-test': 'dash-tab-' + (k || 'main'), text: TABS[k] }));
       });
       pp.main.hidden = st.sub !== '';
+      pp.subs.hidden = st.sub !== 'subs';
       pp.quality.hidden = st.sub !== 'quality';
-      pp.more.hidden = st.sub !== 'more';
+      pp.ai.hidden = st.sub !== 'ai';
     }
-    function jumpMore(id) {
-      go('#/dash/more');
-      setTimeout(function () { const c = document.getElementById(id); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+    /** Open a section and bring it into view (a deep link #/dash/<tab>/<section>, or a jump button). */
+    function focusFold(k) {
+      if (!k || !Fold.openTo(k)) return;
+      setTimeout(function () { const c = document.getElementById('fold-' + k); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+    }
+    function jumpTo(tab, k) {
+      const target = '#/dash/' + tab + '/' + k;
+      if (location.hash === target) focusFold(k); else go(target);
+    }
+    /** Work hours, one row per agent: the name, a bar, the hours (Guy: "כמה הם עבדו, בפשטות"). The shift, breaks and the rest are in the
+     *  folded details under it. */
+    function paintHours(el, x) {
+      clear(el);
+      const on = x.agents.filter(function (a) { return a.active_s > 0; }).sort(function (a, b) { return b.active_s - a.active_s; });
+      if (!on.length) { el.append(h('div', { class: 'muted', 'data-test': 'hours-none', text: ft('s_none') })); return; }
+      const max = on[0].active_s || 1;
+      on.forEach(function (a) {
+        const w = Math.max(1, Math.round(100 * a.active_s / max));
+        const days = (a.days || []).filter(function (dd) { return dd.active_s > 0; }).length;
+        const bar = sv('svg', { class: 'hr-bar', viewBox: '0 0 100 10', preserveAspectRatio: 'none', 'aria-hidden': 'true' },
+          [sv('rect', { class: 'hr-bg', x: 0, y: 0, width: 100, height: 10, rx: 3 }), sv('rect', { class: 'hr-fg', x: LANG === 'en' ? 0 : 100 - w, y: 0, width: w, height: 10, rx: 3 })]);
+        el.append(h('div', { class: 'hr-row', 'data-test': 'hours-agent', 'data-user': a.user },
+          h('bdi', { class: 'hr-name', text: a.name }), bar,
+          h('span', { class: 'hr-v' }, h('b', { 'data-test': 'hours-v', text: fmtS(a.active_s) }),
+            x.days.length > 1 ? h('span', { class: 'muted small hr-days', text: ' · ' + ft('s_days', { n: days }) }) : null)));
+      });
+      const idle = x.agents.length - on.length;
+      if (idle) el.append(h('div', { class: 'muted small', 'data-test': 'hours-idle', text: ft('idle', { n: idle }) }));
     }
     function render() {
       const pp = parts();
-      const p = pp.main, m = pp.moreMain;
-      clear(p); clear(m); clear(pp.head);
+      clear(pp.head); clear(pp.notes);
       paintTabs();
       const head = h('div', { class: 'dash-head' }, h('h2', { text: L.title }));
       const rg = h('div', { class: 'seg', role: 'group' });
@@ -9938,57 +10163,66 @@
       di.addEventListener('change', function () { st.date = di.value; st.data = null; cx.pick = ''; render(); load(); loadCx(); });
       head.append(rg, di);
       if (S.me.is_admin) head.append(h('button', { type: 'button', class: 'btn small ghost', 'data-test': 'ai-notes-jump', text: t('ain_jump'),
-        onclick: function () { jumpMore('ai-notes'); } }));
+        onclick: function () { jumpTo('ai', 'ai-notes'); } }));
       if (S.me.is_admin) head.append(h('button', { type: 'button', class: 'btn small ghost', 'data-test': 'sysreq-jump', text: SysReq.jumpLabel(),
-        onclick: function () { jumpMore('sysreq'); } }));
+        onclick: function () { jumpTo('ai', 'sysreq'); } }));
       if (st.data) head.append(h('b', { class: 'shown-day', 'data-test': 'dash-shown', text: st.data.days.length > 1 ? st.data.days[0] + ' – ' + st.data.end_day : st.data.end_day }));
       if (st.data) head.append(h('span', { class: 'muted small', 'data-test': 'dash-updated', text: L.updated + ' ' + new Date(st.data.generated_at * 1000).toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'he-IL') }));
       pp.head.append(head);
-      // MAIN — what a decision needs. 1) response times per brand and per agent (SLA), 2) the quality score per agent + today's check,
-      // 3) open now (backlog) live, 4) did every ticket written to before the desk closed get an answer, 5) the brand cards (FRT, awaiting, backlog age).
-      p.append(Sla.section());
-      if (Quality.can()) p.append(Quality.summary());
-      if (Digest.can()) p.append(Digest.section(st.date || ''));    // the end-of-day messages to the team (Owner, 2026-12-17)
-      if (BotReview.can()) p.append(BotReview.section());          // "🤖 תיקון לבוט היום" (2026-12-18): the Dondy bot's daily prompt fix
-      p.append(liveStrip());
-      // MORE ("נתונים נוספים") — moved here, nothing deleted: cancellations, why customers cancel, billing health, sources, KPIs vs the market,
-      // work time / activity per agent, the heat map, the pies; then the sales table, the AI notes and the system requests (their own containers).
-      if (S.me.is_admin || isViewer()) m.append(cxStrip());          // cancellations (2026-10-23): admins only, like the sales table (+ the read-only viewer, 2026-11-09)
-      if (S.me.is_admin || isViewer()) m.append(crStrip());          // why customers cancel a subscription (2026-11-01): admins only (+ the read-only viewer)
-      if (S.me.is_admin || isViewer()) m.append(slStrip());          // Save Lab (2026-11-28): the save-offer A/B tests, right under "why they cancel"; controls admin only
-      if (S.me.is_admin || isViewer()) m.append(bhStrip());          // billing health + the failed-charge reasons from Kaching (2026-11-09): admin + the read-only viewer
-      if (st.err) p.append(h('div', { class: 'err-box', text: st.err }));
+      // the modules that own their element (built once, repainted by their own timers) sit in their folds
+      Fold.put(fold('sla'), Sla.section());
+      Fold.put(fold('live'), liveStrip());
+      if (canSubs()) { Fold.put(fold('cx'), cxStrip()); Fold.put(fold('cr'), crStrip()); Fold.put(fold('sl'), slStrip()); Fold.put(fold('bh'), bhStrip()); }
+      if (Quality.can()) Fold.put(fold('q-score'), Quality.summary());
+      if (Digest.can()) Fold.put(fold('digest'), Digest.section(st.date || ''));    // the end-of-day messages to the team (Owner, 2026-12-17)
+      if (BotReview.can()) Fold.put(fold('botreview'), BotReview.section());          // "🤖 תיקון לבוט היום" (2026-12-18)
+      fold('hours').title.textContent = FT.hours + (st.range !== '1' ? ' · ' + (st.range === '7' ? L.d7 : L.d30) : '');
+      const det = fold('work-detail'), svc = fold('service'), brs = fold('brands'), src = fold('sources'), kp = fold('kpis');
+      [det, brs, src, kp].forEach(function (f) { clear(f.body); });
+      if (st.err) pp.notes.append(h('div', { class: 'err-box', text: st.err }));
       const x = st.data;
-      if (!x) { p.append(h('div', { class: 'skeleton' }), h('div', { class: 'skeleton' })); m.append(h('div', { class: 'skeleton' })); return; }
-      if (x.stats_source === 'mixed') p.append(h('div', { class: 'note-box warn', role: 'status', 'data-test': 'dash-missing',
+      if (!x) {
+        clear(pp.hours); pp.hours.append(h('div', { class: 'skeleton' }));
+        [det, brs, src, kp].forEach(function (f) { f.body.append(h('div', { class: 'skeleton' })); });
+        Fold.refresh();
+        return;
+      }
+      if (x.stats_source === 'mixed') pp.notes.append(h('div', { class: 'note-box warn', role: 'status', 'data-test': 'dash-missing',
         text: '⚠️ ' + d('missing', { b: Object.keys(x.missing_ds || {}).map(brandName).join(', ') }) }));
-      if (x.stats_source === 'list') p.append(h('div', { class: 'err-box dash-fixing', role: 'alert', 'data-test': 'dash-fixing' },
+      if (x.stats_source === 'list') pp.notes.append(h('div', { class: 'err-box dash-fixing', role: 'alert', 'data-test': 'dash-fixing' },
         h('b', { text: '⚠️ ' + L.fixing }), h('div', { class: 'small', text: L.fixing_sub })));
-      if (x.verify_note) p.append(h('div', { class: 'verified', role: 'status', 'data-test': 'dash-verify', text: x.verify_note }));
-      p.append(serviceBlock(x) || '');
-      if (x.days.length > 1) p.append(h('div', { class: 'note-box', 'data-test': 'dash-last-day', text: d('last_day_only', { d: x.end_day }) }));
-      const bw = h('div', { class: 'brand-grid' });
-      Object.keys(x.brands).forEach(function (b) { bw.append(brandCard(b, x.brands[b])); });
-      p.append(bw);
-      p.append(h('a', { class: 'dash-more-link', href: '#/dash/more', 'data-test': 'dash-more-link', text: (LANG === 'en' ? 'More data: cancellations, billing, KPIs, work time, charts' : 'נתונים נוספים: ביטולים, חיובים, מדדים, זמן עבודה, גרפים') + ' ←' }));
-      m.append(h('div', { class: 'muted small dash-method', 'data-test': 'dash-method', text: d('method', { m: Math.round(x.idle_gap_s / 60), b: Math.round((x.break_gap_s || 1800) / 60) }) + (x.log_since ? ' · ' + d('since', { d: x.log_since }) : '') }));
-      if (!x.log_since) m.append(h('div', { class: 'note-box', 'data-test': 'dash-log-new', text: L.log_new }));
-      if (x.sources && x.sources.total && x.sources.total.answered) m.append(sourcesBlock(x.sources, 'answered'), sourcesBlock(x.sources, 'closed'));
-      m.append(h('h3', { text: L.kpis }), kpis(x.kpis, x.bench));
-      m.append(h('h3', { text: L.agents + ' — ' + L.onscreen, 'data-test': 'dash-onscreen' }), agentsTable(x.agents));
+      if (x.verify_note) pp.notes.append(h('div', { class: 'verified', role: 'status', 'data-test': 'dash-verify', text: x.verify_note }));
+      // work hours + (folded) when they worked: the agents table, the "no agent name" line, the heat map, the pies, how it is counted
+      paintHours(pp.hours, x);
+      det.body.append(infoTip([d('method', { m: Math.round(x.idle_gap_s / 60), b: Math.round((x.break_gap_s || 1800) / 60) }) + (x.log_since ? ' · ' + d('since', { d: x.log_since }) : '')], 'dash-method'));
+      if (!x.log_since) det.body.append(h('div', { class: 'note-box', 'data-test': 'dash-log-new', text: L.log_new }));
+      det.body.append(h('h4', { text: L.agents + ' — ' + L.onscreen, 'data-test': 'dash-onscreen' }), agentsTable(x.agents));
       const sd = x.senders || {};
       if (Object.keys(sd).length) {
         const known = {}; x.agents.forEach(function (a) { known[a.user] = 1; });
         const fixed = ['dondy_direct', 'gmail_direct', 'auto', 'auto-reply', 'bot', 'template'];
         const other = Object.keys(sd).filter(function (k) { return !known[k] && fixed.indexOf(k) < 0 && sd[k]; }).map(function (k) { return k + ' ' + sd[k]; });
-        m.append(h('div', { class: 'muted small', 'data-test': 'dash-direct', text: d('direct_note', { d: sd.dondy_direct || 0, g: sd.gmail_direct || 0,
+        det.body.append(h('div', { class: 'muted small', 'data-test': 'dash-direct', text: d('direct_note', { d: sd.dondy_direct || 0, g: sd.gmail_direct || 0,
           a: (sd.auto || 0) + (sd['auto-reply'] || 0), b: (sd.bot || 0) + (sd.template || 0) }) + (other.length ? ' · ' + L.others + ': ' + other.join(', ') : '') }));
       }
-      m.append(heatmap(x));
+      det.body.append(heatmap(x));
       const pg = h('div', { class: 'pie-grid' });
       pg.append(pie(L.pie_brand, 'brand', x.pies.brand, 's'), pie(L.pie_chan, 'channel', x.pies.channel, 's'),
         pie(L.pie_cat, 'category', x.pies.category, 's'), pie(L.pie_who, 'who', x.pies.who, 'n'));
-      m.append(h('h3', { text: L.pies }), pg);
+      det.body.append(h('h4', { text: L.pies }), pg);
+      // did every ticket written to before the desk closed get an answer (its own fold; hidden when the engine sends nothing)
+      const sb = serviceBlock(x);
+      svc.el.hidden = !sb;
+      clear(svc.body); if (sb) svc.body.append(sb);
+      // the brand cards
+      const bw = h('div', { class: 'brand-grid' });
+      Object.keys(x.brands).forEach(function (b) { bw.append(brandCard(b, x.brands[b])); });
+      brs.body.append(x.days.length > 1 ? infoTip(d('last_day_only', { d: x.end_day }), 'dash-last-day') : '', bw);
+      // quality tab: answered / closed by source, KPIs vs the market
+      if (x.sources && x.sources.total && x.sources.total.answered) src.body.append(sourcesBlock(x.sources, 'answered'), sourcesBlock(x.sources, 'closed'));
+      else src.body.append(h('div', { class: 'muted', text: L.n_a }));
+      kp.body.append(kpis(x.kpis, x.bench));
+      Fold.refresh();
     }
     async function load(fromTimer) {
       if (st.busy && fromTimer) return;
@@ -10001,19 +10235,23 @@
       if (r && r.ok) { st.data = r; st.err = null; if (!st.date) st.shown = r.end_day; Sla.setDash(r); } else if (r) st.err = r.msg || r.error;
       if (S.view === 'dash') render();
     }
-    function show(sub, wasDash) {
-      st.sub = sub === 'more' || (sub === 'quality' && Quality.can()) ? sub : '';
+    function show(sub, wasDash, foldKey) {
+      if (sub === 'more') sub = canSubs() ? 'subs' : '';   // the old "נתונים נוספים" tab (2026-11-12) lands on the cancellations tab
+      if (sub === 'main') sub = '';                         // #/dash/main/<section>: a deep link into the main tab
+      st.sub = tabOk(sub || '') ? (sub || '') : '';
       $('dash-pane').hidden = false;
-      if (wasDash && parts().main.childNodes.length) {      // a tab switch: show the other pane, rebuild nothing
+      if (wasDash && st.mounted) {                         // a tab switch: show the other pane, rebuild nothing
         paintTabs();
-        if (st.sub === 'quality') Quality.ensurePane(parts().quality);
+        if (st.sub === 'quality' && Quality.can()) Quality.ensurePane(parts().qcheck);
+        focusFold(foldKey);
         return;
       }
+      st.mounted = true;
       render();
-      if (st.sub === 'quality') Quality.ensurePane(parts().quality);
+      if (st.sub === 'quality' && Quality.can()) Quality.ensurePane(parts().qcheck);
       Quality.loadBoard();
       if (S.me.is_admin) SalesBoard.mount(parts().sales);   // sales log for bonuses (admin only; the proxy answers 403 to anyone else)
-      if (S.me.is_admin) AiNotes.mount(parts().ai);       // admin only (the proxy answers 403 to anyone else)
+      if (S.me.is_admin) AiNotes.mount(parts().aiNotes);  // admin only (the proxy answers 403 to anyone else)
       if (S.me.is_admin) SysReq.mount(parts().sysreq);    // system change requests to the owner (2026-10-25): admin only, the server answers 403 to anyone else
       load();
       loadLive();
@@ -10021,6 +10259,7 @@
       loadCr();
       loadSl();
       loadBh();
+      focusFold(foldKey);
       if (!timer) timer = setInterval(function () { if (S.view === 'dash' && !document.hidden) load(true); }, 30000);
       if (!live.timer) live.timer = setInterval(function () { if (S.view === 'dash' && !document.hidden) { loadLive(); loadCx(); loadCr(); loadSl(); Quality.loadBoard(); } }, 30000);
     }

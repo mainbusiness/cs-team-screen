@@ -33,7 +33,7 @@ with pw.sync_playwright() as p:
     pg.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
     pg.goto(BASE + '/cs/login'); pg.fill('input[name=username]', rd.BOT); pg.fill('input[name=password]', rd.kc_get('screen/claude-admin'))
     pg.click('button[type=submit]'); pg.wait_for_load_state('load')
-    pg.goto(BASE + '/cs#/dash'); pg.wait_for_selector('[data-test=ai-notes]', timeout=60000)
+    pg.goto(BASE + '/cs#/dash/ai/ai-notes'); pg.wait_for_selector('[data-test=ai-notes]', timeout=60000)
     # the page's CSP forbids eval, so no string wait_for_function: poll a locator
     arrived = pg.locator('[data-test=ai-sugg-section] :is([data-test=ai-sugg-empty],[data-test=ai-sugg],[data-test=ai-sugg-load-err])')
     for _ in range(180):

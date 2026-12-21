@@ -6,7 +6,7 @@ import os
 
 import pytest
 
-from browser_server import start
+from browser_server import open_fold, start
 from pw_launch import launch, pw
 
 USERS = (("guy", ["admin"], ["rozela", "celesta", "apexmen", "selera"], "he"), ("tamir", ["viewer"], ["rozela"], "he"),
@@ -37,7 +37,7 @@ def login(p, base, pwd, user, width=1280, path="/cs"):
 
 
 def open_lab(pg, base, path="/cs"):
-    pg.goto(base + path + "#/dash/more")
+    pg.goto(base + path + "#/dash/subs/sl")
     pg.wait_for_selector("[data-test=sl-arms]", timeout=30000)
     return pg.locator("[data-test=sl]")
 
@@ -64,10 +64,10 @@ def test_admin_sees_the_lab_in_the_cancellations_area_with_its_numbers(srv, widt
         txt = sec.inner_text()
         for bad in JUNK:
             assert bad not in txt, (bad, txt[:600])
-        # placement: in "נתונים נוספים", right after "why customers cancel" (the cancellations area), not a tab of its own
-        assert pg.evaluate("() => { const cr = document.querySelector('[data-test=cr]'), sl = document.querySelector('[data-test=sl]');"
-                           " return !!cr && cr.nextElementSibling === sl && !!sl.closest('[data-test=dash-pane-more]'); }")
-        assert pg.locator("[data-test^=dash-tab-]").count() == 3
+        # placement (2026-12-21): the "ביטולים, מנויים והזמנות" tab, the section right after "why customers cancel", not a tab of its own
+        assert pg.evaluate("() => { const cr = document.querySelector('[data-test=fold-cr]'), sl = document.querySelector('[data-test=fold-sl]');"
+                           " return !!cr && cr.nextElementSibling === sl && !!sl.querySelector('[data-test=sl]') && !!sl.closest('[data-test=dash-pane-subs]'); }")
+        assert pg.locator("[data-test^=dash-tab-]").count() == 4
         # the switch of every brand with a lab (selera has no subscriptions: not listed)
         sw = {s.get_attribute("data-brand"): s.get_attribute("data-on") for s in pg.locator("[data-test=sl-switch]").all()}
         assert sw == {"rozela": "true", "celesta": "false", "apexmen": "true"}
@@ -150,7 +150,7 @@ def test_an_agent_never_sees_it(srv):
     base, pwd = srv
     with pw.sync_playwright() as p:
         pg = login(p, base, pwd, "agent-two")
-        pg.goto(base + "/cs#/dash/more")
+        pg.goto(base + "/cs#/dash/subs/sl")
         pg.wait_for_timeout(2500)
         assert pg.locator("[data-test=sl]").count() == 0
 
@@ -160,7 +160,7 @@ def test_english_desk(srv):
     with pw.sync_playwright() as p:
         pg = login(p, base, pwd, "amit", 1280, "/cs/en")
         sec = open_lab(pg, base, "/cs/en")
-        t = sec.inner_text()
+        t = sec.text_content()                                     # the card's own heading is hidden under the fold's row (2026-12-21)
         assert "Save Lab" in t and "What is being tested" in t and "too few" in t
         for bad in JUNK:
             assert bad not in t, bad
@@ -217,9 +217,10 @@ def test_an_engine_without_the_lab_says_so_and_the_rest_of_the_board_stands():
     try:
         with pw.sync_playwright() as p:
             pg = login(p, base, pwd, "guy")
-            pg.goto(base + "/cs#/dash/more")
+            pg.goto(base + "/cs#/dash/subs/sl")
             pg.wait_for_selector("[data-test=sl-unavailable]", timeout=30000)
             assert "עוד לא זמין במנוע של:" in pg.locator("[data-test=sl-unavailable]").inner_text()
+            open_fold(pg, "cr")                                   # 2026-12-21: "why they cancel" is its own (folded) section
             pg.wait_for_selector("[data-test=cr-table]", timeout=30000)
             assert pg.errors == []
     finally:

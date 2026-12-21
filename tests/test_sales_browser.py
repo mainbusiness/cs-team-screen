@@ -67,11 +67,11 @@ def test_managers_table_filters_proof_decisions_summary_and_unlogged_sales(srv):
     base, pwd = srv
     with pw.sync_playwright() as p:
         pg = login(p, base, pwd, "guy")
-        pg.goto(base + "/cs#/dash/more")
-        pg.wait_for_selector("[data-test=sales-title]")
+        pg.goto(base + "/cs#/dash/subs/sales")
+        pg.wait_for_selector("[data-test=sales-title]", state="attached")   # the fold's row is the title now (2026-12-21)
         pg.wait_for_selector("[data-test=sale-row]")
         assert pg.locator("[data-test=sale-row]").count() == 3                          # 2 rozela + 1 celesta, this month
-        assert "72 שעות" in pg.inner_text("[data-test=sales-defaults]")
+        assert "72 שעות" in pg.text_content("[data-test=sales-defaults]")
         # filters
         pg.select_option("[data-test=f-status]", "review")
         assert pg.locator("[data-test=sale-row]").count() == 1

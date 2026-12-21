@@ -44,7 +44,7 @@ with pw.sync_playwright() as p:
         pg.on('pageerror', lambda e: errors.append(str(e)))
         pg.goto(BASE + '/cs/login'); pg.fill('input[name=username]', rd.BOT); pg.fill('input[name=password]', rd.kc_get('screen/claude-admin'))
         pg.click('button[type=submit]'); pg.wait_for_load_state('load')
-        pg.goto(BASE + '/cs#/dash'); pg.wait_for_selector('[data-test=cx]', timeout=60000)
+        pg.goto(BASE + '/cs#/dash/subs'); pg.wait_for_selector('[data-test=cx]', timeout=60000)
         done = pg.locator('[data-test=cx] :is([data-test=cx-unavailable],[data-test=cx-days],[data-test=cx-err])')
         for _ in range(360):                 # the Kaching read is heavy: up to 3 min (the page re-asks every 4 s while a brand counts)
             if done.count() and not pg.locator('[data-test=cx] [data-test=cx-note]:has-text("עוד סופר")').count():

@@ -103,8 +103,8 @@ def login(p, base, pwd, user, width=1280, clipboard=False):
 
 
 def open_card(pg, base):
-    pg.goto(base + "/cs#/dash")
-    pg.wait_for_selector("#dash-main [data-test=digest] [data-test=digest-state]")
+    pg.goto(base + "/cs#/dash/quality/digest")       # 2026-12-21: the card lives in the quality tab, in its own fold (the deep link opens it)
+    pg.wait_for_selector("#dash-quality [data-test=fold-digest][open] [data-test=digest] [data-test=digest-state]")
 
 
 def card_text(pg):
@@ -118,10 +118,10 @@ def test_card_renders_every_part_at_1280_and_390(server):
             browser, pg, errors = login(p, base, pwd, "boss", width)
             open_card(pg, base)
             pg.wait_for_selector("[data-test=digest-agents]")
-            # where: main tab, after the quality card, before the live strip
-            order = pg.evaluate("""() => ['quality-sum', 'digest', 'dash-live'].map(t => { const el = document.querySelector('#dash-main [data-test=' + t + ']');
-                return el ? el.getBoundingClientRect().top + window.scrollY : null; })""")
-            assert None not in order and order[0] < order[1] < order[2], order
+            # where (2026-12-21, the board by topic): the quality tab, after the quality score and the daily check, before the sources
+            order = pg.evaluate("""() => Array.from(document.querySelectorAll('#dash-quality > .dz-fold')).map(f => f.dataset.fold)""")
+            assert order[:4] == ['q-score', 'q-check', 'digest', 'sources'], order
+            assert pg.locator("#dash-quality [data-test=fold-digest] [data-test=digest]").count() == 1 and pg.locator("#dash-main [data-test=digest]").count() == 0
             assert pg.inner_text("[data-test=digest-day]") == today()[8:] + "/" + today()[5:7]
             st = pg.inner_text("[data-test=digest-state]")
             assert "ממתין לאישור של גיא" in st, st

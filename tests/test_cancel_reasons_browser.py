@@ -36,13 +36,13 @@ def test_admin_sees_the_five_reasons_all_brands_then_one_brand_then_all_data(srv
     base, pwd = srv
     with pw.sync_playwright() as p:
         pg = login(p, base, pwd, "guy", width)
-        pg.goto(base + "/cs#/dash/more")
+        pg.goto(base + "/cs#/dash/subs/cr")
         pg.wait_for_selector("[data-test=cr-table]", timeout=30000)
         sec = pg.locator("[data-test=cr]")
         txt = sec.inner_text()
         for bad in ("null", "undefined", "NaN", "[object", "{b}", "{d}", "{r}", "{s}", "{t}", "{m}"):
             assert bad not in txt, (bad, txt[:500])
-        assert "5 הסיבות המרכזיות" in txt and "הריצה הבאה: שישי 6.11 ב-02:00" in txt
+        assert "5 הסיבות המרכזיות" in sec.text_content() and "הריצה הבאה: שישי 6.11 ב-02:00" in txt   # the heading is the fold's row (2026-12-21)
         # all brands (the mock: rozela + celesta + apexmen; selera has no subscriptions), the newest week 23.10-29.10
         assert "שבוע 23.10–29.10" in sec.locator("[data-test=cr-range]").inner_text()
         r = rows(pg)
@@ -55,7 +55,7 @@ def test_admin_sees_the_five_reasons_all_brands_then_one_brand_then_all_data(srv
         assert "בשבוע הקודם אין נתונים מ: ApexMen" in sec.locator("[data-test=cr-prev-missing]").inner_text()   # apexmen has one week only: said, not hidden
         assert "לא הזמנתי מנוי" in sec.locator("[data-test=cr-row][data-k=never_agreed]").inner_text()
         assert "אחר 3 · לא צוין 8" in sec.locator("[data-test=cr-other-split]").inner_text()
-        assert "בדיקה ידנית של 25 שיחות" in sec.locator("[data-test=cr-how]").inner_text()
+        assert "בדיקה ידנית של 25 שיחות" in sec.locator("[data-test=cr-how]").text_content()          # behind ⓘ
         # one brand
         pg.select_option("[data-test=cr-brand]", "rozela")
         assert rows(pg)["never_agreed"] == 40
@@ -76,12 +76,12 @@ def test_english_desk_and_an_agent_never_sees_it(srv):
     base, pwd = srv
     with pw.sync_playwright() as p:
         pg = login(p, base, pwd, "amit", 1280, "/cs/en")
-        pg.goto(base + "/cs/en#/dash/more")
+        pg.goto(base + "/cs/en#/dash/subs/cr")
         pg.wait_for_selector("[data-test=cr-table]", timeout=30000)
-        t = pg.locator("[data-test=cr]").inner_text()
+        t = pg.locator("[data-test=cr]").text_content()            # the heading is the fold's row since 2026-12-21 (the card's own h3 is hidden)
         assert "the top 5 reasons" in t and "Next run: Friday 6.11 at 02:00" in t and "Other / not stated" in t
         ag = login(p, base, pwd, "agent-two")
-        ag.goto(base + "/cs#/dash/more")
+        ag.goto(base + "/cs#/dash/subs/cr")
         ag.wait_for_timeout(2500)
         assert ag.locator("[data-test=cr]").count() == 0
 
@@ -103,7 +103,7 @@ def test_a_brand_still_being_read_is_named_so_a_partial_sum_never_looks_final(sr
                 body["busy"] = True
             route.fulfill(response=resp, body=json.dumps(body), headers=dict(resp.headers, **{"content-type": "application/json"}))
         pg.route("**/api/dash/cancel-reasons*", partial)
-        pg.goto(base + "/cs#/dash/more")
+        pg.goto(base + "/cs#/dash/subs/cr")
         pg.wait_for_selector("[data-test=cr-pending]", timeout=30000)
         assert "עוד קורא את: Celesta" in pg.locator("[data-test=cr-pending]").inner_text()
         pg.wait_for_selector("[data-test=cr-pending]", state="detached", timeout=30000)      # the 4 s re-ask while busy clears it

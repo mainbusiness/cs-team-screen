@@ -812,6 +812,33 @@ in a separate tab.
   view), `tests/test_quality_browser.py` (real browser: main vs more, banner → check → rate → finish, the modal + "later", agent sees
   nothing, 390 / 1280 no overflow, no console errors).
 
+## Managers' board by topic (Owner, 2026-12-21: "מחולק לפי נושאים... פחות טקסט... collapsible... שעות העבודה של הנציגים למעלה")
+Supersedes the tab list of the 2026-11-12 section below (the quality check itself is unchanged). Nothing was deleted; every piece is in ONE tab.
+- **Tabs:** `#/dash` **עיקרי** · `#/dash/subs` **ביטולים, מנויים והזמנות** (admin + viewer) · `#/dash/quality` **איכות נציגים** · `#/dash/ai`
+  **AI ומערכת** (admin, or anyone who sees the bot card). A tab a user may not see is not drawn and its route falls back to main.
+  `#/dash/more` (the old "נתונים נוספים") lands on `subs` (main for a user-manager). `#/dash/<tab>/<section>` opens that section and scrolls to it
+  (`#/dash/main/service`, `#/dash/subs/sl`, `#/dash/ai/sysreq` ...); the head's "שיפור ה-AI" / "הצעה לשיפור המערכת" buttons use it.
+- **Main:** work hours (one row per agent: name, bar, hours; longest first; "N ימים" on 7 / 30) · folded under it "מתי עבדו ופירוט" (the agents
+  table, the no-agent-name line, the heat map, the pies, the method behind ⓘ) · SLA · open now · did every ticket get an answer · by brand.
+- **Subs:** cancellations · why they cancel · Save Lab · Kaching billing · sales + bonuses (admin). **Quality:** score per agent · today's check
+  (`Quality.ensurePane` on `#dash-q-check`) · end-of-day messages · answered / closed by source · KPIs. **AI:** bot fix · AI notes · system requests.
+- **Folds** (`Fold` in `static/app.js`): every section is ONE `<details data-test=fold-<key>>`, built once (inputs inside are never re-created). Open by
+  default: the first section(s) of each tab (hours, sla, live, cx, q-score, q-check, botreview); the rest closed, the closed row shows ONE number
+  (`SUM[key]`, refreshed by a MutationObserver on the body, so modules repainting on their own timers update it). A manager's click is remembered in
+  localStorage `cs.dash.fold` (`{key: 0|1}`); the default never is. The module's own heading is hidden by CSS inside a fold (the fold row is the title).
+- **Less text:** definitions / "how it is counted" lines are behind `infoTip()` (ⓘ "איך זה נספר", closed): SLA method + business hours, quality
+  definition + sample rule, cancellations definition + the engine's per-number sources + provider note + agents note, why-they-cancel / Save Lab
+  method, the service definition + the "needed no answer" note, work-time method, sales defaults / notes, AI-notes and system-request help.
+  Kept visible on purpose: `service-closed-note` (the CS team misread the label without it, 2026-12-04) and the digest's dropped-chats line.
+- **Long lists:** `capRows(tbody, key, n)` shows the first n (SLA alerts 6, disputes 6, cancellation days 7, sales 7, unlogged sales 6) + "הצג הכל (N)" /
+  "הצג פחות"; the choice holds across repaints (per key, this tab); a row marked `.on` (the chosen day) always shows.
+- **Tests:** `tests/test_dash_topics_browser.py` (hours first, folds closed with a number + remembered, deep link, old link, show all, roles, English,
+  390 with everything open); the moved-location tests use the deep links / `browser_server.open_fold`. Shots: `screens/40_dash_main_*`,
+  `41_dash_quality_*`, `42_dash_subs_*`, `44_dash_ai_*` (390 + 1280; `42_dash_more_*` are the pre-2026-12-21 layout). Live, read-only:
+  `NO_CLICKS=1 tools/live_ui_quality.py [shots]`. Regenerate just these shots with `tools/screens.py --only dash` (it seeds today's
+  activity log for two agents, so work hours have rows); the full `screens.py` run records a stuck background-send step as a
+  problem and goes on (it used to stop the whole run there, with the old code too).
+
 ## Save Lab card (Owner, 2026-11-28: "ושים גם בממשק המנהלים שיהיה לנו בקרה על זה, לראות את הנתונים של זה")
 The A/B tests of the subscription-save offers and wording (`deliverables/save_lab_spec.md`, engine `engine/SaveLab.gs`, routine `save_lab.py`).
 - **Where:** `#/dash/more`, directly under "למה מבטלים מנוי" (the cancellations area; no tab of its own). Admin + the read-only viewer see it; only an

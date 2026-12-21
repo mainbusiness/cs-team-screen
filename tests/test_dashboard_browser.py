@@ -2,6 +2,7 @@
 import pytest
 
 from test_resilience_browser import page, server  # noqa: F401
+from browser_server import open_fold
 
 pw = pytest.importorskip("playwright.sync_api")
 
@@ -50,6 +51,7 @@ def test_admin_sees_live_numbers_from_real_actions(server):
         ad.goto(base + "/cs#/b/rozela/ready")
         ad.wait_for_selector("[data-test=dash-link]")
         ad.click("[data-test=dash-link]")
+        open_fold(ad, "brands", "work-detail")                    # 2026-12-21: folded sections on the main tab (remembered over reloads)
         ad.wait_for_selector("[data-test=dash-brand][data-brand=rozela]")
         assert ad.inner_text("[data-test=dash-brand][data-brand=rozela] [data-test=ov-awaiting] b") not in ("", "0")
         assert int(ad.inner_text("[data-test=dash-brand][data-brand=rozela] [data-test=ov-wafail] b")) >= 1
@@ -112,13 +114,13 @@ def test_service_hours_block_shows_who_got_no_answer_and_opens_the_ticket(server
         ad = _ctx(b, viewport={"width": 390, "height": 800}).new_page()
         ad.goto(base + "/cs/login"); ad.fill("input[name=username]", "admin1"); ad.fill("input[name=password]", pwd)
         ad.click("button[type=submit]"); ad.wait_for_load_state("networkidle")
-        ad.goto(base + "/cs#/dash")
+        ad.goto(base + "/cs#/dash/main/service")                    # 2026-12-21: its own folded section; the link opens it
         for _ in range(30):                                          # dayStats lands in the background
-            ad.wait_for_selector("[data-test=dash-brand]")
+            ad.wait_for_selector("[data-test=dash-brand]", state="attached")
             if ad.locator("[data-test=service-table] tr[data-brand=rozela]").count():
                 break
             ad.wait_for_timeout(300); ad.reload()
-        assert "17:00" in ad.inner_text("[data-test=service] h3") and "17:00" in ad.inner_text("[data-test=service-def]")
+        assert "17:00" in ad.inner_text("[data-test=service] h3") and "17:00" in ad.text_content("[data-test=service-def]")
         n = ad.locator("[data-test=service-table] tbody tr").count()
         assert n >= 1
         assert ad.inner_text("[data-test=service-received] .v") == str(5 * n) and ad.inner_text("[data-test=service-unanswered] .v") == str(n)
@@ -178,16 +180,16 @@ def test_live_open_strip_equals_the_agents_open_tab(server):
         assert api["ok"] and api["brands"]["rozela"]["total"] == badge
         ad.goto(base + "/cs#/dash")
         n, wa, em = _live(ad)
-        assert n == badge and wa + em == n and "פתוחות עכשיו — בלייב" in ad.inner_text("[data-test=dash-live] h3")
-        assert "כמו הלשונית \"פתוחות\" של הנציגים" in ad.inner_text("[data-test=dash-live]")
-        # prominent: above the brand cards, and no sideways scroll on a phone
-        ad.wait_for_selector("[data-test=dash-brand]")
+        assert n == badge and wa + em == n and "פתוחות עכשיו — בלייב" in ad.text_content("[data-test=dash-live] h3")
+        assert "כמו הלשונית \"פתוחות\" של הנציגים" in ad.text_content("[data-test=dash-live]")
+        # prominent: above the brand cards (their own folded section since 2026-12-21), and no sideways scroll on a phone
+        ad.wait_for_selector("[data-test=dash-brand]", state="attached")
         assert ad.evaluate("document.querySelector('[data-test=dash-live]').getBoundingClientRect().top"
-                           " < document.querySelector('[data-test=dash-brand]').getBoundingClientRect().top")
+                           " < document.querySelector('[data-test=fold-brands]').getBoundingClientRect().top")
         assert ad.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth") == 0
         # the 30 s board reload moves the SAME strip element (never a rebuild flicker), and an unchanged answer repaints nothing
         ad.evaluate("() => { window.__live = document.querySelector('[data-test=dash-live]'); }")
-        ad.click("[data-test=dash-tab-more]")                    # 2026-11-12: work time, the heat map and the KPIs are in "נתונים נוספים"
+        open_fold(ad, "work-detail")                              # 2026-12-21: when they worked = folded under the work hours, main tab
         ad.click("[data-test=range-7]"); ad.wait_for_selector("[data-test=heat-who]")
         assert ad.evaluate("() => document.querySelector('[data-test=dash-live]') === window.__live")
         # an agent answers one open ticket: the agent's badge and the managers' strip move together
@@ -203,13 +205,14 @@ def test_live_open_strip_equals_the_agents_open_tab(server):
         assert n2 == int(ag.inner_text("a.tab.ready .n")) == badge - 1 and wa2 + em2 == n2
         assert ad.locator("[data-test=dash-live]").count() == 1
         # work time (Owner, 2026-10-13): the method in one line, the shift with its breaks, and the old on-screen number beside it
-        ad.click("[data-test=dash-tab-more]")
+        open_fold(ad, "work-detail")
         ad.click("[data-test=range-1]")
         ad.wait_for_selector("[data-test=dash-agent][data-user=agent1] [data-test=ag-shift]")
         assert "–" in ad.inner_text("[data-test=dash-agent][data-user=agent1] [data-test=ag-shift]")
         assert ad.locator("[data-test=dash-agent][data-user=agent1] [data-test=ag-screen]").count() == 1
-        meth = ad.inner_text("[data-test=dash-method]")
+        meth = ad.text_content("[data-test=dash-method]")       # behind ⓘ since 2026-12-21
         assert "פחות הפסקות" in meth and "30 דק׳" in meth and "5 דק׳" in meth and "ג׳ימייל" in meth
+        ad.click("[data-test=dash-tab-quality]"); open_fold(ad, "kpis")      # KPIs vs the market: the agent-quality tab
         assert "במסך ÷ זמן עבודה" in ad.inner_text("[data-test=kpi-occ]")
         assert ad.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth") == 0
         b.close()

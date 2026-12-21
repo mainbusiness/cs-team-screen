@@ -60,3 +60,18 @@ def start(extra_env=None, gunicorn=False, users=(("agent1", ["agent"], ["rozela"
         except Exception:
             time.sleep(0.1)
     return base, pwd, proc
+
+
+def open_fold(pg, *keys):
+    """The managers' board by topic (2026-12-21): every section is a <details> fold, most closed by default. Open the named ones
+    (a click on the row, exactly like a manager) and wait until each is open."""
+    for k in keys:
+        sel = "[data-test=fold-%s]" % k
+        pg.wait_for_selector(sel, state="attached", timeout=30000)
+        if not pg.evaluate("s => document.querySelector(s).open", sel):
+            pg.click(sel + " > summary")
+        for _ in range(40):
+            if pg.evaluate("s => document.querySelector(s).open", sel):
+                break
+            pg.wait_for_timeout(50)
+        assert pg.evaluate("s => document.querySelector(s).open", sel), "fold %s did not open" % k

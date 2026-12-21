@@ -129,12 +129,12 @@ def test_the_english_desk_says_it_in_english(srv):
 
 # ---------- 2 + 3. the managers' board ----------
 
-def _dash(pg, base, marker):
+def _dash(pg, base, marker, route=""):
     """dayStats lands in the background, and the first dash read is what starts it. reload() - NOT goto() - because a goto to
     the same URL with only a hash is a same-document navigation and refetches nothing (that is why this first read as green)."""
-    pg.goto(base + "/cs#/dash")
+    pg.goto(base + "/cs#/dash" + route)                 # 2026-12-21: the board is by topic; route = /<tab>/<section to open>
     for _ in range(40):
-        pg.wait_for_selector("[data-test=dash-brand]", timeout=20000)
+        pg.wait_for_selector("[data-test=dash-brand]", state="attached", timeout=20000)
         if pg.locator(marker).count():
             return
         pg.wait_for_timeout(400)
@@ -147,14 +147,14 @@ def test_the_cancellations_card_splits_the_day_by_provider(srv, width):
     base, pwd = srv
     with pw.sync_playwright() as p:
         pg = _page(p, base, pwd, user="admin1", width=width)
-        _dash(pg, base, "[data-test=cx-prov]")
+        _dash(pg, base, "[data-test=cx-prov]", "/subs/cx")
         got = {}
         for k in ("kaching", "loop", "reign"):
             got[k] = pg.inner_text("[data-test=cx-prov-%s] .v" % k)
             assert pg.inner_text("[data-test=cx-prov-%s] .l" % k).strip(), k         # every provider is labelled in Hebrew
         assert any(v.isdigit() and int(v) > 0 for v in got.values()), got            # Loop brands are no longer a silent zero
         assert int(got["loop"]) > 0, got                                            # celesta + rozela run on Loop
-        assert pg.inner_text("[data-test=cx-prov-src]").strip()                      # where the number comes from, in words
+        assert pg.text_content("[data-test=cx-prov-src]").strip()                    # where the number comes from, in words (behind ⓘ)
         _no_overflow(pg)
         pg.screenshot(path=os.path.join(SHOTS, "cxprov-%d.png" % width), full_page=True)
         assert pg.errors == []
@@ -165,7 +165,7 @@ def test_closed_with_no_reply_is_loud_and_separate_from_needed_no_answer(srv, wi
     base, pwd = srv
     with pw.sync_playwright() as p:
         pg = _page(p, base, pwd, user="admin1", width=width)
-        _dash(pg, base, "[data-test=service-filed]")
+        _dash(pg, base, "[data-test=service-filed]", "/main/service")
         closed, filed = pg.locator("[data-test=service-closed]"), pg.locator("[data-test=service-filed]")
         # ⛔ the CS team read the first wording ("נסגרו בלי תשובה") as "the customer never got an answer", which is FALSE:
         # the conversation was answered, the customer's LAST message was not. The label must say which (2026-12-04).
@@ -177,7 +177,7 @@ def test_closed_with_no_reply_is_loud_and_separate_from_needed_no_answer(srv, wi
         assert "bad" in (closed.get_attribute("class") or ""), closed.get_attribute("class")      # the serious one is loud
         assert "bad" not in (filed.get_attribute("class") or "")                                  # the legitimate one never is
         assert int(closed.locator(".v").inner_text()) > 0
-        assert pg.inner_text("[data-test=service-filed-note]").strip()
+        assert pg.text_content("[data-test=service-filed-note]").strip()               # behind ⓘ since 2026-12-21
         # the list behind the number: a link into the ticket, and WHO held it
         det = pg.locator("[data-test=service-closed-list]").first
         det.wait_for(timeout=20000)

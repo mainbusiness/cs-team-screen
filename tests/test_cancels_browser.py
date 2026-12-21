@@ -55,11 +55,11 @@ def test_admin_sees_cancellations_per_day_agent_and_month(srv, width, path):
     base, pwd = srv
     with pw.sync_playwright() as p:
         pg = login(p, base, pwd, "guy", width, path)
-        pg.goto(base + path + "#/dash/more")
+        pg.goto(base + path + "#/dash/subs")
         pg.wait_for_selector("[data-test=cx]")
-        # the section sits right under the live strip, before the service-hours block
-        order = pg.evaluate("() => { const a = document.querySelector('[data-test=dash-live]'), b = document.querySelector('[data-test=cx]');"
-                            " return !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); }")
+        # 2026-12-21: the first section of the "ביטולים, מנויים והזמנות" tab, open by default
+        order = pg.evaluate("() => { const f = document.querySelector('[data-test=dash-pane-subs] .dz-fold');"
+                            " return !!f && f.dataset.fold === 'cx' && f.open && !!f.querySelector('[data-test=cx]'); }")
         assert order
         pg.wait_for_selector("[data-test=cx-month][data-brand=rozela] [data-test=cx-churn]", timeout=20000)
         pg.wait_for_selector("[data-test=cx-days]", timeout=20000)
@@ -72,8 +72,9 @@ def test_admin_sees_cancellations_per_day_agent_and_month(srv, width, path):
         cel = pg.locator("[data-test=cx-month][data-brand=celesta]")
         assert "bad" in cel.get_attribute("class") and "8.8%" in cel.locator("[data-test=cx-target]").inner_text()
         if path == "/cs":
-            assert "שיעור ביטול חודשי" in txt and "בריא מתחת ל-12%" in txt and "מצוין מתחת ל-8%" in txt and "בקצב הזה: מתחת ליעד" in roz.inner_text()
-            assert "לפי הקצב" in txt and "בקצב הזה: 6.5% ל-30 יום" in roz.inner_text() and "מתעדכן כל 6 שעות" in roz.inner_text()
+            defs = pg.text_content("[data-test=cx-def]")                                  # the definition is behind ⓘ (2026-12-21)
+            assert "שיעור ביטול חודשי" in txt and "בריא מתחת ל-12%" in defs and "מצוין מתחת ל-8%" in defs and "בקצב הזה: מתחת ליעד" in roz.inner_text()
+            assert "לפי הקצב" in defs and "בקצב הזה: 6.5% ל-30 יום" in roz.inner_text() and "מתעדכן כל 6 שעות" in roz.inner_text()
             assert roz.locator("[data-test=cx-pace]").get_attribute("data-from") == "engine"
             assert "אוקטובר" in roz.inner_text() or "נובמבר" in roz.inner_text() or re.search(r"[א-ת]+ עד היום", roz.inner_text())
         else:
@@ -88,8 +89,8 @@ def test_admin_sees_cancellations_per_day_agent_and_month(srv, width, path):
         for i in range(rows.count()):
             r = {k: num(rows.nth(i).locator("td[data-k=%s]" % k).inner_text()) for k in CX_FIELDS}
             assert r["team_total"] == r["subs_team"] + r["orders_cancelled"]
-        # a source line under each number
-        assert pg.locator("[data-test=cx-cards] [data-test=cx-src], .cx-cards [data-test=cx-src]").count() == 5
+        # a source line for each number (behind one ⓘ under the cards since 2026-12-21)
+        assert pg.locator("[data-test=cx-srcs-info] [data-test=cx-src]").count() == 5
         # per agent: names from the board, the QA account is not an agent, the agents add up to the team's subscription cancels
         agents = pg.locator("[data-test=cx-agent]")
         users = sorted(agents.nth(i).get_attribute("data-user") for i in range(agents.count()))
@@ -134,7 +135,7 @@ def test_agents_and_user_managers_never_see_it(srv, user):
     base, pwd = srv
     with pw.sync_playwright() as p:
         pg = login(p, base, pwd, user)
-        pg.goto(base + "/cs#/dash/more")
+        pg.goto(base + "/cs#/dash/subs")
         pg.wait_for_timeout(1500)
         assert pg.locator("[data-test=cx]").count() == 0
         assert pg.evaluate("async () => (await fetch('/api/dash/cancels')).status") == 403
@@ -153,12 +154,12 @@ def test_an_engine_without_the_fn_says_not_yet_and_the_board_still_works():
     try:
         with pw.sync_playwright() as p:
             pg = login(p, base, pwd, "guy")
-            pg.goto(base + "/cs#/dash/more")
+            pg.goto(base + "/cs#/dash/subs")
             pg.wait_for_selector("[data-test=cx-unavailable]", timeout=20000)
             assert "עוד לא זמינים" in pg.inner_text("[data-test=cx-unavailable]")
             assert pg.locator("[data-test=cx-month]").count() == 0
             pg.click("[data-test=dash-tab-main]")                # the rest of the board is on the main tab (2026-11-12)
-            pg.wait_for_selector("[data-test=dash-brand][data-brand=rozela]")
+            pg.wait_for_selector("[data-test=dash-brand][data-brand=rozela]", state="attached")   # a folded section since 2026-12-21
             assert pg.locator("[data-test=live-brand]").count() >= 3
             assert not pg.errors, pg.errors
     finally:
@@ -170,7 +171,7 @@ def test_a_kaching_copy_still_warming_says_so_instead_of_zeros():
     try:
         with pw.sync_playwright() as p:
             pg = login(p, base, pwd, "guy")
-            pg.goto(base + "/cs#/dash/more")
+            pg.goto(base + "/cs#/dash/subs")
             pg.wait_for_selector("[data-test=cx-days]", timeout=20000)
             no_junk(pg, "[data-test=cx]")
             assert "קאצ׳ינג מתכונן" in pg.inner_text("[data-test=cx-month][data-brand=rozela]")
@@ -187,7 +188,7 @@ def test_no_kaching_and_kaching_errors_are_named_never_zero():
     try:
         with pw.sync_playwright() as p:
             pg = login(p, base, pwd, "guy", 390)
-            pg.goto(base + "/cs#/dash/more")
+            pg.goto(base + "/cs#/dash/subs")
             pg.wait_for_selector("[data-test=cx-days]", timeout=20000)
             no_junk(pg, "[data-test=cx]")
             assert "אין חיבור לקאצ׳ינג" in pg.inner_text("[data-test=cx-month][data-brand=apexmen]")

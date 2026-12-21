@@ -1,6 +1,7 @@
 """The read-only viewer in a real browser against the mock engine (the owner 2026-11-09): he sees the list, the ticket, the boards and the billing health;
 no write control is drawn for him anywhere, and the page never even tries a write."""
 import pytest
+from browser_server import open_fold  # noqa: E402
 
 from browser_server import start
 from pw_launch import launch, pw
@@ -82,7 +83,7 @@ def test_viewer_dashboard_shows_the_boards_and_billing_but_no_admin_cards(srv):
     base, pwd = srv
     with pw.sync_playwright() as p:
         pg = login(p, base, pwd, "viewer1")
-        pg.goto(base + "/cs#/dash/more")
+        pg.goto(base + "/cs#/dash/subs/bh")
         pg.wait_for_selector("[data-test=bh-brand]", timeout=30000)
         txt = pg.inner_text("[data-test=bh]")
         for bad in ("null", "undefined", "NaN", "[object", "{d}", "{a}", "{b}"):
@@ -95,6 +96,7 @@ def test_viewer_dashboard_shows_the_boards_and_billing_but_no_admin_cards(srv):
         pg.select_option("[data-test=bh-period]", "LAST_90_DAYS")
         pg.wait_for_timeout(800)
         assert pg.locator("[data-test=bh-brand]").count() == 1                   # rozela only
+        open_fold(pg, "cr")                                                         # 2026-12-21: its own folded section on the subs tab
         pg.wait_for_selector("[data-test=cr-table]", timeout=30000)                # why customers cancel (the existing board) is there for him
         assert pg.locator("[data-test=cx]").count() == 1
         for gone in ("#ai-notes", "#sysreq", "[data-test=sales-table]", "[data-test=ai-notes-jump]", "[data-test=sysreq-jump]"):
@@ -133,7 +135,7 @@ def test_english_viewer_desk_shows_the_read_only_note(srv):
     base, pwd = srv
     with pw.sync_playwright() as p:
         pg = login(p, base, pwd, "viewer-en", 1280, "/cs/en")
-        pg.goto(base + "/cs/en#/dash/more")
+        pg.goto(base + "/cs/en#/dash/subs/bh")
         pg.wait_for_selector("[data-test=bh-brand]", timeout=30000)
         txt = pg.inner_text("[data-test=bh]")
         assert "Not available through Kaching" in txt and "retry settings" in txt
@@ -144,7 +146,7 @@ def test_phone_width_has_no_sideways_scroll_on_the_billing_card(srv):
     base, pwd = srv
     with pw.sync_playwright() as p:
         pg = login(p, base, pwd, "viewer1", 390)
-        pg.goto(base + "/cs#/dash/more")
+        pg.goto(base + "/cs#/dash/subs/bh")
         pg.wait_for_selector("[data-test=bh-brand]", timeout=30000)
         pg.wait_for_timeout(1500)
         assert pg.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1")

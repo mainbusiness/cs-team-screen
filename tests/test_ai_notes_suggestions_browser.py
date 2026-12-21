@@ -51,7 +51,7 @@ def open_card(p, base, pwd, user="admin1", width=1280, routes=None):
     pg.fill("input[name=password]", pwd)
     pg.click("button[type=submit]")
     pg.wait_for_load_state("networkidle")
-    pg.goto(base + ("/cs/en#/dash/more" if user == "admin2" else "/cs#/dash/more"))
+    pg.goto(base + ("/cs/en#/dash/ai/ai-notes" if user == "admin2" else "/cs#/dash/ai/ai-notes"))
     pg.wait_for_selector("[data-test=ai-notes]")
     pg.wait_for_selector("[data-test=ai-sugg-section] [data-test=ai-sugg-empty]")     # the suggestions arrived
     return browser, pg
@@ -92,7 +92,7 @@ def test_suggestions_render_per_brand_with_counts_and_collapsed_examples(server)
         assert set(emp) == {"apexmen", "selera"}, emp
         assert "עדיין אין הצעות" in emp["apexmen"] and "4 תיקונים נאספו" in emp["apexmen"]
         assert "המערכת מציעה כאן כלל" in sec.inner_text()
-        help_ = pg.locator("[data-test=ai-notes-help]").inner_text()
+        help_ = pg.locator("[data-test=ai-notes-help]").text_content()           # behind ⓘ since 2026-12-21
         assert "הטיוטות הפתוחות בתור נכתבות מחדש" in help_ and "תיקונים שהצוות עושה" in help_
         for w in (1280, 390):
             pg.set_viewport_size({"width": w, "height": 900})
@@ -246,7 +246,7 @@ def test_english_desk_strings(server):
         sec = pg.locator("[data-test=ai-sugg-section]")
         assert "Suggestions from the team's corrections" in sec.locator("h4").inner_text()
         assert "corrections collected" in sec.inner_text()
-        assert "open drafts in the queue are rewritten" in pg.locator("[data-test=ai-notes-help]").inner_text()
+        assert "open drafts in the queue are rewritten" in pg.locator("[data-test=ai-notes-help]").text_content()
         assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
         if SHOTS:
             pg.locator("[data-test=ai-notes]").screenshot(path=os.path.join(SHOTS, "card_en_390.png"))

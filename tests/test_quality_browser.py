@@ -1,5 +1,6 @@
 """Owner, 2026-11-12 — the managers' board: the most important first, the rest in "נתונים נוספים"; the CS manager's daily sampled quality check.
-Real browser, mock engines, a pre-written activity log (two agents' sends / a close with no reply):
+Real browser, mock engines, a pre-written activity log (two agents' sends / a close with no reply). Since 2026-12-21 the board is split by
+topic (main / cancellations-subscriptions-orders / agent quality / AI & system), see test_main_tab_is_the_decision_view_and_the_rest_moved:
  - the main tab holds the SLA (response times), the quality card, the live strip and the brand cards; cancellations, the sales table, the AI
    notes and the system requests are NOT visible there, and ARE in "נתונים נוספים" (moved, not deleted);
  - a manager gets the banner on every screen while today's check is open; one click opens the check;
@@ -78,29 +79,43 @@ def no_overflow(pg):
 
 
 def test_main_tab_is_the_decision_view_and_the_rest_moved(server):
+    """2026-12-21 (Guy: "מחולק לפי נושאים"): main = work hours first, then SLA, open now, did-every-ticket-get-an-answer, the brand cards;
+    the quality score and the daily check are in "איכות נציגים"; cancellations / sales in "ביטולים, מנויים והזמנות"; AI notes and system
+    requests in "AI ומערכת". Moved, not deleted."""
     base, pwd = server
     with pw.sync_playwright() as p:
         for width in (1280, 390):
             browser, pg, errors = login(p, base, pwd, "agent-two", width)
             pg.goto(base + "/cs#/dash")
             pg.wait_for_selector("[data-test=dash-pane-main] [data-test=sla]")
-            pg.wait_for_selector("[data-test=quality-sum] [data-test=quality-status]")
             pg.wait_for_selector("[data-test=dash-pane-main] [data-test=dash-live]")
-            pg.wait_for_selector("[data-test=dash-pane-main] [data-test=dash-brand]")
-            order = pg.evaluate("""() => ['sla', 'quality-sum', 'dash-live'].map(t => { const el = document.querySelector('#dash-main [data-test=' + t + ']');
-                return el ? el.getBoundingClientRect().top : -1; })""")
-            assert order[0] >= 0 and order[0] < order[1] < order[2], order
-            for sel in ("cx", "cr", "bh", "sales-table", "ai-notes", "sysreq", "dash-agents", "dash-onscreen"):
+            pg.wait_for_selector("[data-test=dash-pane-main] [data-test=dash-brand]", state="attached")
+            folds = pg.evaluate("() => [...document.querySelectorAll('#dash-main > .dz-fold')].map(f => f.dataset.fold)")
+            assert folds == ["hours", "sla", "live", "service", "brands"], folds
+            order = pg.evaluate("""() => ['hours', 'sla', 'live'].map(k => document.querySelector('#dash-main [data-test=fold-' + k + ']').getBoundingClientRect().top)""")
+            assert 0 <= order[0] < order[1] < order[2], order
+            for sel in ("cx", "cr", "bh", "sales-table", "ai-notes", "sysreq", "dash-agents", "quality-sum"):
                 loc = pg.locator("[data-test=%s]" % sel)
                 assert not any(loc.nth(i).is_visible() for i in range(loc.count())), "%s visible on the main tab" % sel
+            assert pg.locator("[data-test^=dash-tab-]").count() == 4
             assert no_overflow(pg), width
             if SHOTS:
                 pg.screenshot(path=os.path.join(SHOTS, "dash_main_%d.png" % width), full_page=True)
-            pg.click("[data-test=dash-tab-more]")
-            assert pg.url.endswith("#/dash/more")
-            for sel in ("cx", "cr", "bh", "ai-notes", "sysreq", "dash-agents"):
-                pg.wait_for_selector("[data-test=dash-pane-more] [data-test=%s]" % sel, state="visible", timeout=15000)
+            pg.click("[data-test=dash-tab-quality]")
+            assert pg.url.endswith("#/dash/quality")
+            pg.wait_for_selector("[data-test=dash-pane-quality] [data-test=quality-sum] [data-test=quality-status]", state="visible", timeout=15000)
+            pg.wait_for_selector("[data-test=dash-pane-quality] [data-test=quality-progress]", state="visible", timeout=15000)
+            assert pg.locator("[data-test=dash-pane-quality] [data-test=fold-kpis]").count() == 1
             assert pg.locator("[data-test=dash-pane-main]").is_hidden()
+            pg.click("[data-test=dash-tab-subs]")
+            assert pg.url.endswith("#/dash/subs")
+            pg.wait_for_selector("[data-test=dash-pane-subs] [data-test=cx]", state="visible", timeout=15000)
+            for k in ("cr", "sl", "bh", "sales"):
+                assert pg.locator("[data-test=dash-pane-subs] [data-test=fold-%s]" % k).count() == 1, k
+            pg.click("[data-test=dash-tab-ai]")
+            for k in ("ai-notes", "sysreq"):
+                browser_server.open_fold(pg, k)
+                pg.wait_for_selector("[data-test=dash-pane-ai] [data-test=%s]" % k, state="visible", timeout=15000)
             assert no_overflow(pg), width
             pg.click("[data-test=dash-tab-main]")
             pg.wait_for_selector("[data-test=dash-pane-main] [data-test=sla]", state="visible")
@@ -171,7 +186,7 @@ def test_banner_check_rate_finish(server):
         pg.wait_for_selector("a.row")
         pg.wait_for_timeout(600)
         assert pg.locator("[data-test=quality-banner]").count() == 0
-        pg.goto(base + "/cs#/dash")
+        pg.goto(base + "/cs#/dash/quality")                                              # the score card lives in "איכות נציגים" (2026-12-21)
         pg.wait_for_selector("[data-test=quality-status][data-state=done]")
         row = pg.locator("[data-test=quality-agent][data-user=agent1] [data-test=q-score]").inner_text()
         assert row == "4.0 / 5 (3)", row                                                # agent1's three items: (2 + 5 + 5) / 3

@@ -6,6 +6,35 @@ import pytest
 
 os.environ.setdefault("MOCK_LATENCY_MS", "0")
 
+
+def _csp_safe_wait_for_function():
+    """The screen's CSP is script-src 'self' (no 'unsafe-eval'). Playwright's wait_for_function checks the predicate once over
+    CDP (not bound by the CSP) and RE-POLLS it with eval inside the page, which the CSP refuses ("EvalError ... unsafe-eval"): the
+    test then passes when the condition is already true and fails when it is not yet - a timing flake (4 of them in the full run of
+    2026-12-21 under load). Poll from Python instead, through evaluate() (CDP), like the board tests already do by hand."""
+    try:
+        from playwright.sync_api import Page, TimeoutError as PwTimeout
+    except Exception:          # playwright not installed: the browser tests skip themselves
+        return
+    import time
+
+    def wait_for_function(self, expression, arg=None, timeout=None, polling=None, **_kw):
+        limit = (timeout if timeout is not None else 30000) / 1000.0
+        step = (polling / 1000.0) if isinstance(polling, (int, float)) else 0.1
+        end = time.monotonic() + limit
+        while True:
+            got = self.evaluate(expression, arg) if arg is not None else self.evaluate(expression)
+            if got:
+                return got
+            if time.monotonic() >= end:
+                raise PwTimeout("wait_for_function: %.0f ms exceeded (polled from Python): %s" % (limit * 1000, expression[:120]))
+            time.sleep(step)
+
+    Page.wait_for_function = wait_for_function
+
+
+_csp_safe_wait_for_function()
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 

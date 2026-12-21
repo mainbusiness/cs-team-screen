@@ -46,7 +46,7 @@ with pw.sync_playwright() as p:
             mine = open(os.path.join(CS, 'deploy', 'render_repo', 'static', 'app.js'), 'rb').read()
             say(bool(live) and hashlib.sha256(live).hexdigest() == hashlib.sha256(mine).hexdigest(), 'the served app.js is the pushed one', hashlib.sha256(live).hexdigest()[:12])
             say(b'pp_p_until_one' in live, 'the pause plural fix is live')
-        pg.goto(BASE + '/cs#/dash'); pg.reload()
+        pg.goto(BASE + '/cs#/dash/subs/cr'); pg.reload()
         pg.wait_for_selector('[data-test=cr-table]', timeout=90000)
         try:
             pg.wait_for_selector('[data-test=cr-pending]', state='detached', timeout=90000)   # every brand answered (the board says "still reading" until then)

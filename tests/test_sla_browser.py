@@ -79,10 +79,11 @@ def test_manager_gets_banner_then_board_section(srv, width, path):
         order = pg.evaluate("() => { const a = document.querySelector('[data-test=dash-live]'), b = document.querySelector('[data-test=sla]');"
                             " return !!(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING); }")
         assert order
+        full = sec.text_content()      # 2026-12-21: the heading is the fold's row and the definition sits behind ⓘ (hidden, still there)
         if path == "/cs":
-            assert "זמני מענה" in txt and "שעות עבודה" in txt
+            assert "זמני מענה" in full and "שעות עבודה" in full
         else:
-            assert "response times" in txt and "business" in txt
+            assert "response times" in full and "business" in full
         # the section is built once: a second board refresh must not replace the node
         pg.evaluate("() => { window.__sla = document.querySelector('[data-test=sla]'); }")
         pg.wait_for_timeout(1500)

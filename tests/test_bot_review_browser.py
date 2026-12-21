@@ -1,6 +1,6 @@
 """'🤖 תיקון לבוט היום' (2026-12-18) on the managers' board, main tab, in a real browser against the mock engine (MOCK_BOT_REVIEW picks rozela's
 record: proposed / zero / none / absent; the other brands answer latest = null). Pinned:
- - where: the main tab of #/dash (no new tab), after the end-of-day messages card and before the live strip;
+ - where: since 2026-12-21 the first section of the "AI ומערכת" tab (#/dash/ai), open by default (was: the main tab, before the live strip);
  - the metric line first (per 100 chats, 14 days, by severity, a trend), up to 3 changes each with a red/green before/after, the proof quotes as
    TEXT (a quote holding markup never becomes an element) with a link that opens the ticket, the "approximate" regression line, questions for Guy;
  - copy puts EXACTLY the record's promptText on the clipboard and says what to do next; "back to the previous version" only shows that version's
@@ -56,7 +56,7 @@ def login(p, base, pwd, user, width=1280):
 
 
 def open_card(pg, base, ready="[data-test=br-brand], [data-test=br-not-yet], [data-test=br-none]"):
-    pg.goto(base + "/cs#/dash")
+    pg.goto(base + "/cs#/dash/ai/botreview")
     pg.wait_for_selector(ready, timeout=30000)
     return pg.locator("[data-test=botreview]")
 
@@ -75,11 +75,9 @@ def test_the_card_on_the_main_tab_with_metric_changes_proofs_and_buttons(srv, wi
     with pw.sync_playwright() as p:
         pg = login(p, base, pwd, "boss", width)
         sec = open_card(pg, base)
-        assert pg.locator("[data-test^=dash-tab-]").count() == 3                       # no new tab
-        assert pg.evaluate("() => !!document.querySelector('#dash-main [data-test=botreview]')")
-        order = pg.evaluate("""() => ['digest', 'botreview', 'dash-live'].map(t => { const el = document.querySelector('#dash-main [data-test=' + t + ']');
-            return el ? el.getBoundingClientRect().top + window.scrollY : null; })""")
-        assert None not in order and order[0] < order[1] < order[2], order
+        assert pg.locator("[data-test^=dash-tab-]").count() == 4                       # the board by topic (2026-12-21)
+        assert pg.evaluate("""() => { const f = document.querySelector('#dash-aipane > .dz-fold');
+            return !!f && f.dataset.fold === 'botreview' && f.open && !!f.querySelector('[data-test=botreview]'); }""")
         blk = sec.locator("[data-test=br-brand][data-brand=rozela]")
         assert blk.count() == 1 and sec.locator("[data-test=br-brand]").count() == 1      # only brands that answered with a record
         head = blk.locator("h3").inner_text()

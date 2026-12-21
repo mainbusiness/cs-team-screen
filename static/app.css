@@ -1169,3 +1169,52 @@ details.sg > summary { cursor: pointer; font-weight: 700; }
 .br-reason { width: 100%; box-sizing: border-box; margin-top: 8px; font: inherit; }
 .br-should { padding-inline-start: 13px; margin-top: 2px; }
 .br-bad { color: var(--danger); font-weight: 600; }
+
+/* ---------- managers' board by topic (Owner, 2026-12-21): folds, ⓘ explanations, "show all", work hours. dz-/hr- prefixes. ---------- */
+.dz-fold { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); margin: 0 0 12px; min-width: 0; }
+.dz-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; list-style: none; font-weight: 700; font-size: 16px; user-select: none; }
+.dz-head::-webkit-details-marker { display: none; }
+.dz-head:hover .dz-title { text-decoration: underline; text-underline-offset: 3px; }
+.dz-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius); }
+.dz-title { min-width: 0; }
+.dz-num { margin-inline-start: auto; font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: var(--bg); color: var(--ink); white-space: nowrap; }
+.dz-num.bad { background: var(--danger-bg); color: var(--danger); }
+.dz-num.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.dz-num.ok { background: var(--ready-bg); color: var(--ready); }
+.dz-chev { flex: none; width: 18px; text-align: center; color: var(--muted); font-size: 13px; }
+.dz-num[hidden] + .dz-chev { margin-inline-start: auto; }
+.dz-chev::before { content: '▾'; }
+.dz-fold:not([open]) > .dz-head .dz-chev::before { content: '◂'; }
+html[dir=ltr] .dz-fold:not([open]) > .dz-head .dz-chev::before { content: '▸'; }
+.dz-body { padding: 0 14px 12px; min-width: 0; }
+.dz-fold[open] > .dz-head { border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.dz-body .dz-fold { box-shadow: none; border: 1px solid var(--line); margin: 12px 0 0; }
+.dz-body .dz-fold > .dz-head { font-size: 15px; padding: 10px 12px; }
+/* a module's own card inside a fold: no second card, and the fold's title replaces its heading */
+.dz-body > section, .dz-body > .dash-card, .dz-body > .dash-sales { background: none; box-shadow: none; border: 0; border-radius: 0; padding: 0; margin: 0; }
+.dz-body > section > .live-head > h3, .dz-body > section > .live-head > span.muted, .dz-body > section > .dg-head > h3,
+.dz-body > .dash-card > h3:first-child, .dz-body > section > h3:first-child, .dz-body .sales-head > h2,
+.dz-body > div > .dash-card.sysreq-card > h3:first-child, .dz-body > div > .ain-card > h3:first-child { display: none; }
+.dz-body > section > .live-head:not(:has(> :not(h3):not(span.muted))) { display: none; }
+.dz-body > .dash-sales { margin-top: 0; padding-top: 0; border-top: 0; }
+/* ⓘ: the explanation waits behind a click */
+.dz-info { margin: 6px 0; font-size: 13px; color: var(--muted); }
+.dz-info > summary { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; list-style: none; color: var(--muted); }
+.dz-info > summary::-webkit-details-marker { display: none; }
+.dz-info .dz-i { font-size: 15px; line-height: 1; }
+.dz-info .dz-i-l { font-size: 12px; text-decoration: underline dotted; text-underline-offset: 3px; }
+.dz-info-t { margin-top: 4px; padding: 8px 10px; background: var(--bg); border-radius: 8px; line-height: 1.5; overflow-wrap: anywhere; }
+.dz-info-t > * + * { margin-top: 4px; }
+.dz-more { margin: 6px 0 2px; }
+/* work hours: name · bar · hours */
+.hr-list { display: grid; gap: 8px; }
+.hr-row { display: grid; grid-template-columns: minmax(70px, 150px) minmax(40px, 1fr) auto; align-items: center; gap: 10px; min-width: 0; }
+.hr-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hr-bar { width: 100%; height: 12px; display: block; }
+.hr-bar .hr-bg { fill: var(--bg); }
+.hr-bar .hr-fg { fill: var(--brand); }
+.hr-v { white-space: nowrap; text-align: end; }
+.hr-v b { font-size: 18px; }
+@media (max-width: 480px) { .hr-row { grid-template-columns: minmax(60px, 110px) minmax(30px, 1fr) auto; gap: 8px; } .hr-v b { font-size: 16px; } }
+.dz-body > div > .dash-card { background: none; box-shadow: none; border: 0; padding: 0; margin: 0; }
+@media (max-width: 640px) { .dash-tabs { flex-wrap: wrap; overflow-x: visible; gap: 2px 4px; } .dash-tab { padding: 6px 8px; font-size: 14px; } }   /* all four topic tabs on a phone, none scrolled away */

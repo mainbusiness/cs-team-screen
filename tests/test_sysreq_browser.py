@@ -57,7 +57,7 @@ def login(p, base, pwd, user, width=1280, en=False):
 
 
 def open_board(pg, base, en=False):
-    pg.goto(base + ("/cs/en#/dash/more" if en else "/cs#/dash/more"))
+    pg.goto(base + ("/cs/en#/dash/ai/sysreq" if en else "/cs#/dash/ai/sysreq"))
     pg.wait_for_selector("[data-test=sysreq]")
     pg.wait_for_selector("[data-test=sysreq-list] :is([data-test=sysreq-none],[data-test=sysreq-item],[data-test=sysreq-archive])")
 
@@ -75,8 +75,8 @@ def test_manager_sends_a_request_and_sees_guys_answer(server):
         browser, pg, errors = login(p, base, pwd, "admin1")
         open_board(pg, base)
         card = pg.locator("[data-test=sysreq]")
-        assert "🛠️ הצעות לשיפור המערכת" in card.locator("h3").inner_text()
-        help_ = card.locator("[data-test=sysreq-help]").inner_text()
+        assert "🛠️ הצעות לשיפור המערכת" in card.locator("h3").text_content()
+        help_ = card.locator("[data-test=sysreq-help]").text_content()               # behind ⓘ since 2026-12-21
         assert "ישר לביצוע" in help_ and "לגיא לאישור" not in help_ and "ההערות ל-AI" in help_
         # right under the AI-notes card, in the managers' area
         order = pg.evaluate("() => { const a = document.getElementById('ai-notes'), s = document.getElementById('sysreq');"
@@ -153,7 +153,7 @@ def test_agent_and_user_manager_never_see_it(server, user):
     base, pwd, _ = server
     with pw.sync_playwright() as p:
         browser, pg, errors = login(p, base, pwd, user)
-        pg.goto(base + "/cs#/dash/more")
+        pg.goto(base + "/cs#/dash/ai")
         pg.wait_for_timeout(1500)
         assert pg.locator("[data-test=sysreq]").count() == 0
         assert pg.locator("[data-test=sysreq-jump]").count() == 0
@@ -168,7 +168,7 @@ def test_english_desk(server):
         open_board(pg, base, en=True)
         card = pg.locator("[data-test=sysreq]")
         assert "System change requests" in card.locator("h3").inner_text()
-        assert "approval" in card.locator("[data-test=sysreq-help]").inner_text()
+        assert "approval" in card.locator("[data-test=sysreq-help]").text_content()
         assert card.locator("[data-test=sysreq-send]").inner_text() == "Send"
         assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
         browser.close()
@@ -187,7 +187,7 @@ def test_data_request_toggle_chip_and_a_long_answer_with_line_breaks(server, wid
         assert "לשנות משהו במערכת" in pg.inner_text("[data-test=sysreq-k-change]") and "לבקש נתונים" in pg.inner_text("[data-test=sysreq-k-data]")
         pg.click("[data-test=sysreq-k-data]")
         assert card.get_attribute("data-kind") == "data" and pg.get_attribute("[data-test=sysreq-k-data]", "aria-pressed") == "true"
-        assert "נתון או פילוח" in pg.inner_text("[data-test=sysreq-help]")
+        assert "נתון או פילוח" in pg.text_content("[data-test=sysreq-help]")
         assert "הנחת 50% ונשארו" in pg.get_attribute("[data-test=sysreq-text-input]", "placeholder")
         q = "כמה ביטולי מנוי ברוזלה ב-7 הימים האחרונים קיבלו הנחת 50% ונשארו? (" + str(width) + ")"
         pg.fill("[data-test=sysreq-text-input]", q)
@@ -223,7 +223,7 @@ def test_english_kind_strings(server):
         open_board(pg, base, en=True)
         assert "Change something in the system" in pg.inner_text("[data-test=sysreq-k-change]")
         pg.click("[data-test=sysreq-k-data]")
-        assert "numbers only" in pg.inner_text("[data-test=sysreq-help]")
+        assert "numbers only" in pg.text_content("[data-test=sysreq-help]")
         for ch in pg.locator("[data-test=sysreq-kind]").all():
             assert ch.inner_text() in ("📊 Data", "🛠️ Change")
         assert not [e for e in errors if "favicon" not in e], errors
