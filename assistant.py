@@ -952,6 +952,11 @@ def register(app, d):
 
     app.extensions["cs_assistant"]["warm_translations"] = warm_translations
 
+    HE_IN_NOTE = ("The items are a customer's messages to an Israeli support team, oldest first; use them as context. "
+                  "Translate into clear, natural everyday Hebrew so a Hebrew-speaking agent understands exactly what the "
+                  "customer wrote and how they feel. Keep the customer's meaning and tone; do not answer them, do not "
+                  "summarise. Keep names as written.")
+
     @app.post("/api/<brand>/translate-he")
     def translate_he(brand):
         """Hebrew desk (Owner, 2026-10-10): every customer message that is not in Hebrew (Russian, Arabic, English...) is
@@ -991,11 +996,7 @@ def register(app, d):
                 return fail("rate_limited", 429, lang, wait=max(1, (wait + 59) // 60))
         uniq = list(dict.fromkeys(items))                           # a repeated message goes to the model once (Codex 2026-10-10)
         try:
-            got = translate_items(uniq, "he", "in-he",
-                                  "The items are a customer's messages to an Israeli support team, oldest first; use them as context. "
-                                  "Translate into clear, natural everyday Hebrew so a Hebrew-speaking agent understands exactly what the "
-                                  "customer wrote and how they feel. Keep the customer's meaning and tone; do not answer them, do not "
-                                  "summarise. Keep names as written.",
+            got = translate_items(uniq, "he", "in-he", HE_IN_NOTE,
                                   validator=hebrew_translation_ok)
         except llm.LLMError as e:
             return fail(e.code, e.http, lang)
@@ -1010,6 +1011,56 @@ def register(app, d):
                 out["conversation"].append({"i": ref, "text": text, "source": src, "o": str(x["conversation"][ref].get("text") or "")[:120]})
             else:
                 out["subject"] = text
+        return jsonify(out)
+
+    @app.post("/api/<brand>/translate-history")
+    def translate_history(brand):
+        """One page of the ticket's OLDER WhatsApp messages (apiWaHistory, 2026-12-22) in the reader's language: English for the English desk,
+        Hebrew (only what is not in Hebrew) for the Hebrew desk. Like the two routes above, only messages the SERVER holds: the browser
+        sends a ticket id and a time, never a text. Same cache keys, so a message translated once on either path is not paid for twice."""
+        brand = str(brand).lower()
+        u, err = gate(brand)
+        if err:
+            return err
+        lang = d["ui_lang"](u)
+        body = request.get_json(silent=True) or {}
+        tid, before = body.get("ticketId"), body.get("before")
+        if not isinstance(tid, str) or not ID_RE.match(tid) or not isinstance(before, str):
+            return fail("bad_request", 400, lang)
+        r = ecall(u, brand, "apiWaHistory", {"id": tid, "before": before})
+        if not r.get("ok"):
+            return fail(r.get("error") or "server_error", 200, lang)
+        en = lang == "en"
+        items, refs = [], []
+        for m in r["messages"]:
+            text = str(m.get("text") or "")
+            if not text.strip() or MEDIA_MARKER_RE.match(text.strip()) or not isinstance(m.get("sig"), str):
+                continue
+            if en and script_lang(text) not in ("", "en"):
+                items.append((tkey("full-v2", TRANSLATE_MODEL, "en", text), text))
+            elif not en and m.get("who") == "customer" and needs_hebrew(text):
+                items.append((tkey("he-in-v1", TRANSLATE_MODEL, "he", text), text))
+            else:
+                continue
+            refs.append(m["sig"])
+        out = {"ok": True, "target": "en" if en else "he", "messages": [], "incomplete": 0}
+        if not items:
+            return jsonify(out)
+        if any(tcache.get(k) is None for k, _ in items):
+            wait = tr_limit.hit(u["username"])
+            if wait:
+                return fail("rate_limited", 429, lang, wait=max(1, (wait + 59) // 60))
+        uniq = list(dict.fromkeys(items))
+        try:
+            got = translate_items(uniq, "en", "in", IN_NOTE) if en else translate_items(uniq, "he", "in-he", HE_IN_NOTE, validator=hebrew_translation_ok)
+        except llm.LLMError as e:
+            return fail(e.code, e.http, lang)
+        by_key = {k: v for (k, _), v in zip(uniq, got)}
+        for sig, (k, _) in zip(refs, items):
+            if by_key.get(k) is None:
+                out["incomplete"] += 1                       # never silent: it stays in the original
+            else:
+                out["messages"].append({"sig": sig, "text": by_key[k]})
         return jsonify(out)
 
     def en_fields(texts):

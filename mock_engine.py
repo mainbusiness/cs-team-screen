@@ -43,7 +43,7 @@ TABLE = {"apiBoot": CS_ROLES, "apiStatus": CS_ROLES, "apiTicket": READ, "apiTick
          "apiAutoCancelReject": WORK, "apiSettings": ("admin",), "apiKnowledge": WORK, "apiCustomerLookup": WORK,
          "apiTicketFull": READ, "apiChanges": READ, "apiAutoReplyList": READ, "apiAutoReplyReview": WORK, "apiWaTakeOver": WORK, "apiRedraftOne": WORK,
          "apiResult": WORK, "apiTicketLite": READ, "apiDayStats": ("admin", "user-manager", "viewer"),
-         "apiTemplates": WORK, "apiSendTemplate": WORK,
+         "apiTemplates": WORK, "apiSendTemplate": WORK, "apiWaHistory": WORK,
          "apiAiNotes": ("admin",), "apiAiNoteAdd": ("admin",), "apiAiNoteDelete": ("admin",), "apiAiNoteAttach": ("admin",), "apiAiNoteCheck": ("admin",), "apiAttachPut": WORK,
          "apiAiNoteSuggestions": ("admin",), "apiAiNoteSuggestDecide": ("admin",),
          "apiSaleCandidates": ("admin",), "apiSaleLog": ("admin",), "apiSaleMine": ("admin",), "apiSaleProof": ("admin",), "apiSaleList": ("admin",), "apiSaleDecide": ("admin",),
@@ -767,6 +767,31 @@ class MockEngines:
 
     TEMPLATES = [{"name": "Check 2", "text": "היי 🙂 רצינו לבדוק אם זה זמן נוח להמשיך את השיחה ולעזור לך?"},
                  {"name": "Start", "text": "היי מה נשמע?"}]
+
+    def apiWaHistory(self, brand, a, c):
+        """Engine WaHistory.gs: the first click asks Dondy (requested -> media -> done), a page is 60 messages. MOCK_HISTORY=fail: Dondy never answers."""
+        t = self._find(brand, a.get("id"))
+        if not t or t["channel"] != "whatsapp":
+            return {"ok": False, "error": "not_found"}
+        jobs = self.__dict__.setdefault("_hist", {})
+        n = jobs.get(t["id"], 0)
+        if n or a.get("fetch"):
+            jobs[t["id"]] = n = n + 1
+        state = "none" if not n else "failed" if os.environ.get("MOCK_HISTORY") == "fail" else "requested" if n < 2 else "media" if n < 4 else "done"
+        base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        rows = []
+        for i in range(70):
+            m = {"sig": "hist%04d" % i, "at": _iso(base + timedelta(hours=i)), "who": "us" if i % 2 else "customer", "author": "human" if i % 2 else "customer",
+                 "text": "הודעה ישנה מספר %d" % i, "photos": []}
+            if i == 66:
+                m["text"] = "[תמונה]"
+                m["photos"] = [{"ref": "p0", "file": {"id": "m" + "a1" * 12, "url": "core-media:m" + "a1" * 12} if state == "done" else None}]
+            if i == 68:
+                m["text"] = "Где моя посылка?"
+            rows.append(m)
+        rows = [m for m in rows if m["at"] <= str(a.get("before"))] if state in ("media", "done") else []
+        full = len(rows) > 60
+        return {"ok": True, "id": t["id"], "messages": rows[-60:], "more": full, "complete": state == "done" and not full, "state": state}
 
     def apiTemplates(self, brand, a, c):
         return {"ok": True, "templates": list(self.TEMPLATES), "at": self._now()}

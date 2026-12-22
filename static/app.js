@@ -289,6 +289,8 @@
       wa_fail_note: 'ההודעה לא יצאה. אפשר לשלוח שוב את אותו הטקסט.', wa_resend: 'שלח שוב', wa_resend_arm: 'לחצו שוב לשליחה חוזרת',
       bot_banner: 'הבוט של דונדי מטפל בשיחה הזאת. אין טיוטה — המנוע בודק אותה בכל ריצה.', takeover: 'לקחת את השיחה', takeover_arm: 'לחצו שוב כדי לקחת את השיחה',
       takeover_ok: 'השיחה אצלך — טיוטה תיכתב בריצה הבאה של המנוע', photo_dondy: '📷 תמונה — לצפייה בדונדי', photo_open: '📷 תמונה — פתיחה',
+      hist_btn: '⬆ הודעות קודמות', hist_loading: 'טוען הודעות קודמות מדונדי…', hist_media: 'התמונות עוד נטענות…', hist_start: 'זו תחילת השיחה',
+      hist_fail: 'ההודעות הקודמות לא נטענו.', hist_retry: 'לנסות שוב', hist_tr_fail: 'חלק מההודעות הקודמות לא תורגמו.',
       photo_wait: '📷 תמונה — עוד לא הגיעה', photo_gone: '📷 תמונה — נמחקה אחרי 60 יום, לצפייה בדונדי', photo_mail: '📷 תמונה — לצפייה במייל (Gmail)', photo_gone_mail: '📷 תמונה — נמחקה מהמערכת אחרי 60 יום, נמצאת במייל (Gmail)', photo_retry: '📷 התמונה לא נטענה — לחצו לנסות שוב', voice_retry: '🎤 ההודעה הקולית לא נטענה — לחצו לנסות שוב', att_shrinking: 'מקטין את התמונה…', voice_wait: '🎤 הודעה קולית — עוד לא הגיעה', voice_dondy: '🎤 הודעה קולית — לשמיעה בדונדי', voice_gone: '🎤 הודעה קולית — נמחקה אחרי 30 יום', media_video: '🎬 וידאו — לצפייה בדונדי', media_file: '📎 קובץ — לצפייה בדונדי',
       att_btn: '📎 צירוף קובץ', att_uploading: 'מעלה…', att_failed: 'לא הועלה', att_remove: 'הסרת הקובץ', att_hint: 'PDF, תמונה, Word, Excel או TXT · עד {mb}MB לקובץ',
       fc_head: '⚠️ ההודעה אומרת שמצורף קובץ («{p}»), אבל לא צורף שום קובץ — הלקוח לא יקבל כלום. ההודעה לא נשלחה.',
@@ -655,6 +657,8 @@
       wa_fail_note: 'The message did not go out. You can send the same text again.', wa_resend: 'Send again', wa_resend_arm: 'Click again to resend',
       bot_banner: 'The Dondy bot is handling this chat. No draft — the engine re-checks it every run.', takeover: 'Take over', takeover_arm: 'Click again to take over',
       takeover_ok: 'The chat is yours — a draft will be written on the next engine run', photo_dondy: '📷 Photo — view in Dondy', photo_open: '📷 Photo — open',
+      hist_btn: '⬆ Earlier messages', hist_loading: 'Loading earlier messages from Dondy…', hist_media: 'Photos are still loading…', hist_start: 'Start of the conversation',
+      hist_fail: 'The earlier messages did not load.', hist_retry: 'Try again', hist_tr_fail: 'Some earlier messages were not translated.',
       photo_wait: '📷 Photo — not arrived yet', photo_gone: '📷 Photo — removed after 60 days, view in Dondy', photo_mail: '📷 Photo — view in the email (Gmail)', photo_gone_mail: '📷 Photo — removed here after 60 days, still in the email (Gmail)', photo_retry: '📷 The photo did not load — click to try again', voice_retry: '🎤 The voice message did not load — click to try again', att_shrinking: 'Shrinking the image…', voice_wait: '🎤 Voice message — not arrived yet', voice_dondy: '🎤 Voice message — listen in Dondy', voice_gone: '🎤 Voice message — removed after 30 days', media_video: '🎬 Video — view in Dondy', media_file: '📎 File — view in Dondy',
       att_btn: '📎 Attach file', att_uploading: 'Uploading…', att_failed: 'Not uploaded', att_remove: 'Remove the file', att_hint: 'PDF, image, Word, Excel or TXT · up to {mb} MB a file',
       fc_head: '⚠️ Your message says a file is attached («{p}»), but no file is attached — the customer will get nothing. It was not sent.',
@@ -1253,7 +1257,7 @@
    *  - Our OWN JSON answers (also 502/504, e.g. engine_timeout) are real answers and pass straight through.
    */
   const READ_FNS = ['list', 'changes', 'watch', 'ticket', 'prefetch', 'result', 'related', 'queue', 'translate', 'translate-he', 'translate-rows', 'translate-autoreply', 'translate-out',
-    'assistant', 'apiBoot', 'apiStatus', 'apiTicket', 'apiTicketExtras', 'apiTickets', 'apiSearch', 'apiAutoReplyList', 'apiAutoCancelList', 'apiTemplates', 'apiAiNotes', 'apiAiNoteSuggestions',
+    'assistant', 'apiBoot', 'apiStatus', 'apiTicket', 'apiTicketExtras', 'apiTickets', 'apiSearch', 'apiAutoReplyList', 'apiAutoCancelList', 'apiTemplates', 'apiWaHistory', 'translate-history', 'apiAiNotes', 'apiAiNoteSuggestions',
     'apiBotReview', 'apiBotReviewVersion'];
   const RETRY_MS = [1000, 2000, 4000, 8000, 15000, 15000];
   function isRead(path, method, body) {
@@ -2896,6 +2900,7 @@
   function convCard(conv, outgoing) {
     const card = h('div', { class: 'card' }, h('h3', null, t('conversation'), h('span', { id: 'tr-state', class: 'chip outline', hidden: true })));
     const list = h('div', { class: 'conv' });
+    Hist.mount(list);
     const msgs = conv.map(function (m, i) { return Object.assign({ _i: i }, m); }).sort(function (a, b) { return (ms(a.at) || 0) - (ms(b.at) || 0); });
     msgs.forEach(function (m, i) {
       const who = m.who === 'us' ? 'us' : (m.who === 'automatic' ? 'automatic' : 'customer');
@@ -2923,6 +2928,109 @@
     card.append(list);
     return card;
   }
+  /**
+   * "הודעות קודמות" (Owner, 2026-12-22, from Amit: pictures and history needed Dondy): the ticket holds a chat's last 30 messages; older ones, with their
+   * pictures, come from apiWaHistory (our copy, or read back from Dondy on the click). DISPLAY ONLY: never part of the draft, the translation of the
+   * open conversation (no data-i on these rows) or the "seen" state. Lives on the open ticket (k.hist), so a live refresh keeps it on screen.
+   */
+  const Hist = (function () {
+    const POLL_MS = 2000, WAIT_MS = 75000;
+    function allowed(k) { return !!(k && k.ticket && isWA(k.ticket) && !isViewer() && !roBrand(k.brand)); }
+    function state(k) { return k.hist || (k.hist = { msgs: [], tr: {}, busy: false, media: false, err: '', trErr: false, end: false }); }
+    function shown(k) { const s = {}; ((k.extras && k.extras.conversation) || []).forEach(function (m) { if (m && m.sig) s[m.sig] = 1; }); return s; }
+    function oldest(k) {
+      const all = state(k).msgs.concat((k.extras && k.extras.conversation) || []).map(function (m) { return ms(m.at); }).filter(Boolean);
+      return new Date(all.length ? Math.min.apply(null, all) : Date.now()).toISOString();
+    }
+    /** New messages in, known ones refreshed (a picture that arrived meanwhile). */
+    function take(k, list) {
+      const st = state(k), at = {};
+      let added = 0;
+      st.msgs.forEach(function (m, i) { at[m.sig] = i; });
+      (list || []).forEach(function (m) {
+        if (!m || !m.sig) return;
+        if (at[m.sig] !== undefined) st.msgs[at[m.sig]] = m;
+        else { st.msgs.push(m); added++; }
+      });
+      st.msgs.sort(function (a, b) { return (ms(a.at) || 0) - (ms(b.at) || 0); });
+      return added;
+    }
+    function row(k, m) {
+      const who = m.who === 'us' ? 'us' : (m.who === 'automatic' ? 'automatic' : 'customer');
+      const el = h('div', { class: 'msg ' + who, 'data-test': 'hist-msg', 'data-sig': m.sig },
+        h('div', { class: 'meta' }, h('b', { text: t(who) }), h('span', { text: fmtDate(m.at, true) })),
+        h('div', { class: 'mbody' }, messageBody(bodyText(m))), photoChips(m.photos));
+      const tr = state(k).tr[m.sig];
+      if (tr) { el.querySelector('.mbody').setAttribute('lang', LANG === 'en' ? 'en' : 'he'); bilingual(el.querySelector('.mbody'), String(m.text || ''), tr, el.querySelector('.meta')); }
+      return el;
+    }
+    function fill(box, k) {
+      const st = state(k), have = shown(k);
+      clear(box);
+      const bar = h('div', { class: 'hist-bar' });
+      if (st.busy) bar.append(h('span', { class: 'muted small', role: 'status', 'data-test': 'hist-loading', text: t('hist_loading') }));
+      else if (st.err) bar.append(h('span', { class: 'chip bad', role: 'status', 'data-test': 'hist-err', text: st.err }), ' ', h('button', { type: 'button', class: 'btn small ghost', 'data-test': 'hist-btn', text: t('hist_retry'), onclick: function () { load(k); } }));
+      else if (st.end) bar.append(h('span', { class: 'muted small', 'data-test': 'hist-start', text: t('hist_start') }));
+      else bar.append(h('button', { type: 'button', class: 'btn small ghost', 'data-test': 'hist-btn', text: t('hist_btn'), onclick: function () { load(k); } }));
+      if (st.media) bar.append(' ', h('span', { class: 'muted small', 'data-test': 'hist-media', text: t('hist_media') }));
+      if (st.trErr) bar.append(' ', h('span', { class: 'chip bad', 'data-test': 'hist-tr-err', text: t('hist_tr_fail') }));
+      box.append(bar);
+      st.msgs.forEach(function (m) { if (!have[m.sig]) box.append(row(k, m)); });
+    }
+    /** Redraws the history only; what the agent is reading stays where it is on the screen. */
+    function paint(k) {
+      const box = document.getElementById('tk-hist');
+      if (!box || S.tk !== k) return;
+      const pane = $('ticket-pane'), mark = Array.prototype.filter.call(box.parentElement.querySelectorAll('.msg'), function (e) { return e.getBoundingClientRect().bottom > 0; })[0] || null;
+      const key = mark && mark.getAttribute('data-sig'), y = mark ? mark.getBoundingClientRect().top : 0;
+      fill(box, k);
+      const now = key ? box.querySelector('[data-sig="' + key + '"]') : mark;
+      const d = now && now.isConnected ? now.getBoundingClientRect().top - y : 0;
+      if (d) { if (pane.scrollHeight > pane.clientHeight + 1 && getComputedStyle(pane).overflowY !== 'visible') pane.scrollTop += d; else window.scrollBy(0, d); }
+    }
+    function mount(list) {
+      const k = S.tk;
+      if (!allowed(k)) return;
+      const box = h('div', { id: 'tk-hist', class: 'hist' });
+      fill(box, k);
+      list.append(box);
+    }
+    async function translate(k, before) {
+      const st = state(k);
+      if (LANG !== 'en' && !st.msgs.some(function (m) { return m.who === 'customer' && foreignText(m.text) && !st.tr[m.sig]; })) return;
+      const r = await api('/api/' + encodeURIComponent(k.brand) + '/translate-history', { ticketId: k.id, before: before }, 'POST', { quiet: true });
+      if (S.tk !== k) return;
+      if (r.ok) (r.messages || []).forEach(function (m) { st.tr[m.sig] = m.text; });
+      st.trErr = !r.ok || r.incomplete > 0;
+      paint(k);
+    }
+    async function load(k) {
+      const st = state(k);
+      if (st.busy) return;
+      const before = oldest(k), until = Date.now() + WAIT_MS;
+      st.busy = true; st.err = ''; paint(k);
+      let r = await engine('apiWaHistory', { id: k.id, before: before, fetch: true }, k.brand), translated = false;
+      for (;;) {
+        if (S.tk !== k) { st.busy = false; return; }
+        if (!r.ok) { st.err = r.msg || t('hist_fail'); break; }
+        if (r.state === 'failed') { take(k, r.messages); st.err = t('hist_fail'); break; }
+        const waiting = r.state === 'requested' || r.state === 'claimed';
+        const added = take(k, r.messages);
+        if (!waiting) {                                   // the texts are in; pictures may still follow
+          st.busy = false; st.end = r.complete === true; st.media = r.state === 'media';
+          if (added && !translated) { translated = true; translate(k, before); }
+          if (!st.media) break;
+        }
+        paint(k);
+        if (Date.now() > until) { if (waiting) st.err = t('hist_fail'); break; }
+        await sleep(POLL_MS);
+        r = await engine('apiWaHistory', { id: k.id, before: before }, k.brand);
+      }
+      st.busy = false; st.media = false;
+      paint(k);
+    }
+    return { mount: mount };
+  })();
   /** Redraw only the conversation of the open ticket (an outgoing message was added, or one came back refused). */
   function repaintConv(k) {
     const old = document.getElementById('tk-conv');

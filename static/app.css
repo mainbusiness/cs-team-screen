@@ -143,6 +143,8 @@ body.view-social .list-pane, body.view-social .ticket-pane, body.view-social .ta
   border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; unicode-bidi: plaintext; text-align: start; }
 .msg blockquote .cap { display: block; font-size: 12px; margin-bottom: 2px; }
 .msg.collapsed .txt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.hist { display: contents; }
+.hist-bar { align-self: center; text-align: center; }
 .more-btn { border: 0; background: none; color: var(--accent); padding: 2px 0; cursor: pointer; font-size: 13px; }
 
 .draft textarea { width: 100%; min-height: 180px; resize: vertical; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;

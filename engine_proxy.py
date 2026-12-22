@@ -101,6 +101,9 @@ FN_TABLE = {
     # WhatsApp past its 24 hours (Owner, 2026-10-07): the brand's approved Dondy templates, and sending one from the screen.
     # `then` = the agent's real answer, sent by the engine once the customer replies to the template.
     "apiTemplates": (WORK_ROLES, ()),
+    # older WhatsApp messages + pictures of the ticket's chat (engine/WaHistory.gs, 2026-12-22). before = the oldest time on screen (ISO);
+    # fetch = also read the chat back from Dondy when our copy is not whole. Changes nothing toward a customer or a ticket.
+    "apiWaHistory": (WORK_ROLES, ("id", "before", "fetch")),
     "apiSendTemplate": (WORK_ROLES, ("id", "template", "then", "seen")),
     # Sales log for bonuses (Owner, 2026-10-14; engine/Sales.gs). The agent is ALWAYS the logged-in user (the engine takes it from the token):
     # no argument names an agent except the manager's credit of a suggestion nobody could be attributed to.
@@ -222,7 +225,7 @@ log = logging.getLogger("cs_screen.engine")
 # retried either: a slow engine would turn into minutes of waiting.
 READ_FNS = frozenset(("apiBoot", "apiChanges", "apiTicket", "apiTicketFull", "apiTicketExtras", "apiTickets", "apiSearch",
                       "apiStatus", "apiAutoReplyList", "apiAutoCancelList", "apiKnowledge", "apiCustomerLookup",
-                      "apiResult", "apiTicketLite", "apiDayStats", "apiTemplates", "apiAiNotes", "apiWaPhotoGet",
+                      "apiResult", "apiTicketLite", "apiDayStats", "apiTemplates", "apiAiNotes", "apiWaPhotoGet", "apiWaHistory",
                       "apiKachingContract", "apiKachingVariants", "apiOrderEditState", "apiSubCancelPreview", "apiSubPausePreview", "apiSubDiscountPreview", "apiSaleCandidates", "apiSaleMine", "apiSaleProof", "apiSaleList",
                       "apiSaleSuggestions", "apiAiNoteSuggestions", "apiCancelStats", "apiCancelReasons", "apiBillingHealth", "apiSaveLab",
                       "apiBotReview", "apiBotReviewVersion"))   # apiResult is a read: it must NEVER enter write resolution (that recursed)
@@ -477,7 +480,9 @@ def clean_args(fn, args, table=None):
                     raise ProxyError("bad_request", 400)
                 out[k] = v
                 continue
-            if k in ("override", "fresh", "followup", "undo", "unlink", "fileClaimOk"):
+            if k == "before" and (not isinstance(v, str) or not re.match(r"^[0-9T:.+Z-]{10,40}$", v)):
+                raise ProxyError("bad_request", 400)
+            if k in ("override", "fresh", "followup", "undo", "unlink", "fileClaimOk", "fetch"):
                 if v is True:
                     out[k] = True
                 continue
@@ -787,6 +792,8 @@ SCHEMAS = {
     "apiAutoCancelApprove": lambda r, a: r.get("id") == a.get("id") or "state" in r,
     "apiAutoCancelReject": lambda r, a: r.get("id") == a.get("id"),
     "apiWaTakeOver": lambda r, a: r.get("id") == a.get("id") or "status" in r,
+    "apiWaHistory": lambda r, a: (r.get("id") == a.get("id") and isinstance(r.get("messages"), list) and all(isinstance(m, dict) for m in r["messages"])
+                                  and isinstance(r.get("more"), bool) and isinstance(r.get("complete"), bool) and isinstance(r.get("state"), str)),
     "apiTemplates": lambda r, a: isinstance(r.get("templates"), list),
     "apiSendTemplate": lambda r, a: r.get("queued") is True and r.get("template") == a.get("template"),
     "apiAiNotes": lambda r, a: isinstance(r.get("notes"), list),
