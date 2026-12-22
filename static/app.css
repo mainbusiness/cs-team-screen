@@ -60,7 +60,8 @@ a { color: var(--accent); }
 body.view-ticket .list-pane { display: none; }
 body.view-ticket .ticket-pane { display: block; }
 body.view-users .list-pane, body.view-users .ticket-pane, body.view-users .tabs,
-body.view-settings .list-pane, body.view-settings .ticket-pane, body.view-settings .tabs { display: none; }
+body.view-settings .list-pane, body.view-settings .ticket-pane, body.view-settings .tabs,
+body.view-social .list-pane, body.view-social .ticket-pane, body.view-social .tabs { display: none; }
 .users-pane { padding: 10px 10px 80px; max-width: 980px; margin: 0 auto; }
 
 @media (min-width: 1000px) {
@@ -68,7 +69,7 @@ body.view-settings .list-pane, body.view-settings .ticket-pane, body.view-settin
   .list-pane { overflow-y: auto; border-inline-end: 1px solid var(--line); padding-bottom: 30px; }
   .ticket-pane { display: block; overflow-y: auto; padding-bottom: 40px; }
   body.view-ticket .list-pane { display: block; }
-  body.view-users .main, body.view-settings .main { display: block; height: auto; }
+  body.view-users .main, body.view-settings .main, body.view-social .main { display: block; height: auto; }
   .back-btn { display: none !important; }
 }
 
@@ -1230,10 +1231,6 @@ html[dir=ltr] .sla-card > summary .l::after { content: ' \25B8'; }
 .sla-cards { align-items: start; }
 
 /* exceptional Facebook / Instagram comments above the list (2026-12-22) */
-.soc-box { border: 1px solid var(--danger); border-radius: 10px; padding: 8px 10px; margin: 0 0 12px; }
-.soc-box.quiet { border-color: var(--line); }
-.soc-box > summary { cursor: pointer; font-weight: 700; display: flex; gap: 8px; align-items: center; justify-content: space-between; }
-.soc-box > summary .n { font-size: 13px; padding: 1px 9px; border-radius: 999px; background: var(--danger-bg); color: var(--danger); }
 .soc-rule { margin: 6px 0; color: var(--muted); }
 .soc-card { border-top: 1px solid var(--line); padding: 10px 0; overflow-wrap: anywhere; }
 .soc-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }

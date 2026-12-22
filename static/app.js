@@ -1354,6 +1354,7 @@
     if (p[0] === 'users') return { view: 'users' };
     if (p[0] === 'dash') return { view: 'dash', sub: p[1] || '', fold: p[2] || '' };      // #/dash/<tab>/<section> opens that section (2026-12-21)
     if (p[0] === 'zip') return { view: 'zip', brand: p[1] };
+    if (p[0] === 'social') return { view: 'social' };
     if (p[0] === 'settings') return { view: 'settings', brand: p[1] };
     if (p[0] === 'b' && p[1]) {
       if (p[2] === 't' && p[3]) return { view: 'ticket', brand: p[1], id: p[3] };
@@ -1387,7 +1388,17 @@
     const myBrands = S.me.brands.map(function (b) { return b.id; });
     const readBrands = myBrands.concat(viewBrands().map(function (b) { return b.id; }));     // + view-only brands: the list / ticket route only
     $('dash-pane').hidden = true;
+    $('social-pane').hidden = true;
     if (r.view !== 'zip') Zip.leave();
+    if (r.view === 'social') {                         // the owner's private page (2026-12-22); the server answers 403 to anyone else
+      if (!S.me.is_owner) return go('#/', true);
+      S.view = 'social';
+      $('users-pane').hidden = true;
+      $('settings-pane').hidden = true;
+      document.body.className = 'view-social';
+      renderTop(); renderBanners(); Social.show(); Assist.sync();
+      return;
+    }
     if (r.view === 'zip') {                            // מילוי מיקודים: anyone who works tickets, on their own brands only
       if (!canWorkRole()) return go('#/', true);
       const zb = r.brand && myBrands.indexOf(r.brand) >= 0 ? r.brand : (S.brand && myBrands.indexOf(S.brand) >= 0 ? S.brand : myBrands[0]);
@@ -1468,6 +1479,10 @@
     // phone (<=640px): the bar keeps ONE row (tabs / ticket head / menu are pinned to its height) — links collapse to icon / short label, never hidden
     const dl = LANG === 'en' ? 'Managers' : 'לוח מנהלים';
     if ((S.me.can_manage_users || isViewer()) && S.view !== 'dash') top.append(h('a', { class: 'dash-link', href: '#/dash', 'data-test': 'dash-link', title: dl, 'aria-label': dl }, '📊', h('span', { class: 'tb-long', text: ' ' + dl })));
+    if (S.me.is_owner && S.view !== 'social') {
+      const n = Social.count(), ol = (LANG === 'en' ? 'Exceptional comments' : 'תגובות חריגות');
+      top.append(h('a', { class: 'dash-link', href: '#/social', 'data-test': 'social-link', title: ol, 'aria-label': ol }, '🔒', h('span', { class: 'tb-long', text: ' ' + ol }), n ? ' ' + n : null));
+    }
     if (canWork() && brands.length && S.view !== 'zip') {          // phone (<=640px): hidden by CSS, the ☰ menu carries it — the bar has no room
       const zl = LANG === 'en' ? 'Zip-code fill' : 'מילוי מיקודים';
       top.append(h('a', { class: 'dash-link zip-link', href: '#/zip/' + encodeURIComponent(S.brand || brands[0].id), 'data-test': 'zip-link', title: zl, 'aria-label': zl },
@@ -1477,7 +1492,7 @@
     // Owner, 2026-10-14: "only I see the sales, in the managers' table" — no sales entry for anyone outside #/dash (the engine and proxy refuse agents too)
     const pick = S.view === 'settings' ? brands : brands.concat(viewBrands());          // view-only brands: in the picker, never in settings
     const roTag = LANG === 'en' ? ' (view only)' : ' (צפייה בלבד)';
-    if (pick.length > 1 && S.view !== 'users' && S.view !== 'dash' && S.view !== 'zip') {
+    if (pick.length > 1 && S.view !== 'users' && S.view !== 'dash' && S.view !== 'zip' && S.view !== 'social') {
       const sel = h('select', { class: 'brand', 'aria-label': 'brand', 'data-test': 'brand-picker' });
       pick.forEach(function (b) {
         sel.append(h('option', { value: b.id, text: brandName(b.id) + (b.read_only ? roTag : '') + (b.connected ? '' : ' ·'), selected: b.id === S.brand ? 'selected' : null }));
@@ -1488,7 +1503,7 @@
         go(S.view === 'settings' ? '#/settings/' + encodeURIComponent(sel.value) : '#/b/' + encodeURIComponent(sel.value) + '/ready');
       });
       top.append(sel);
-    } else if (pick.length === 1 && S.view !== 'users' && S.view !== 'dash' && S.view !== 'zip') {
+    } else if (pick.length === 1 && S.view !== 'users' && S.view !== 'dash' && S.view !== 'zip' && S.view !== 'social') {
       top.append(h('span', { class: 'who', text: brandName(pick[0].id) + (pick[0].read_only ? roTag : '') }));
     }
     top.append(h('a', { class: 'dash-link', href: '/cs/en' + location.hash, 'data-test': 'english-workspace', title: 'English desk', 'aria-label': 'English desk', 'aria-current': LANG === 'en' ? 'page' : null },
@@ -1515,7 +1530,7 @@
     top.append(mb);
     if (S.menuOpen) {
       const m = h('div', { class: 'menu', role: 'menu' });
-      if ((S.view === 'users' || S.view === 'dash' || S.view === 'zip') && canWork()) m.append(h('a', { href: '#/', text: t('to_tickets') }));
+      if ((S.view === 'users' || S.view === 'dash' || S.view === 'zip' || S.view === 'social') && canWork()) m.append(h('a', { href: '#/', text: t('to_tickets') }));
       if (canWork() && brands.length && S.view !== 'zip') m.append(h('a', { href: '#/zip/' + encodeURIComponent(Zip.brandFor(S.brand || brands[0].id)), 'data-test': 'zip-menu', text: (LANG === 'en' ? 'Zip-code fill' : 'מילוי מיקודים') + Zip.label() }));
       if (S.me.can_manage_users && S.view !== 'users') m.append(h('a', { href: '#/users', text: t('users') }));
       if (S.me.is_admin && S.view !== 'settings' && S.brand) m.append(h('a', { href: '#/settings/' + encodeURIComponent(S.brand), text: t('settings') }));
@@ -1778,7 +1793,7 @@
 
   // P0 speed (Owner, 2026-10-05): every 10 s. Cheap — the server shares one engine read per brand among all agents.
   setInterval(function () {
-    if (document.hidden || !S.brand || S.view === 'users' || S.view === 'settings') return;
+    if (document.hidden || !S.brand || S.view === 'users' || S.view === 'settings' || S.view === 'social') return;
     pollChanges(S.brand);
   }, 10000);
   document.addEventListener('visibilitychange', function () {
@@ -1961,12 +1976,11 @@
     const err = S.bootErr[S.brand];
     let rows = rowsFor(S.tab);
     const sig = JSON.stringify([S.brand, S.tab, S.ticketId, S.chan || 'all', S.disp ? 1 : 0, S.search.note || '', err || '', S.tab === 'search' ? [S.search.q, S.search.err, S.search.res] : rows,
-      S.tab === 'auto' ? [S.auto[S.brand], S.autoMsg] : null, Outbox.ver(), Snooze.ver(), S.tab === 'autoreply' ? [S.ar[S.brand], S.autoMsg] : null, LANG === 'en' ? S.rowTr : null, Social.ver()]);
+      S.tab === 'auto' ? [S.auto[S.brand], S.autoMsg] : null, Outbox.ver(), Snooze.ver(), S.tab === 'autoreply' ? [S.ar[S.brand], S.autoMsg] : null, LANG === 'en' ? S.rowTr : null]);
     if (!force && sig === S.listSig) return;           // nothing changed: zero DOM work
     if (lp.contains(document.activeElement) && S.tab !== 'search' && !force) return;
     if (S.tab === 'auto' && !force && AutoCancel.busy()) return;     // never rebuild under an edited reply
     if (S.tab === 'autoreply' && !force && AutoReply.busy()) return;
-    if (S.tab === 'ready' && !force && Social.busy()) return;         // never rebuild under a note being written
     S.listSig = sig;
 
     let searchBox = lp.querySelector('.search-box');
@@ -2013,8 +2027,6 @@
       lp.append(seg);
     }
     // the dispute filter lives in the tabs bar (dispFilterBtn, 2026-12-18)
-    const soc = S.tab === 'ready' && !S.disp && canWork() ? Social.section(S.brand) : null;     // exceptional comments first (2026-12-22)
-    if (soc) lp.append(soc);
     if (!rows.length) {
       if (S.disp) { lp.append(h('div', { class: 'empty', 'data-test': 'disp-empty' }, h('b', { text: t('disp_empty') }))); return; }
       lp.append(h('div', { class: 'empty' }, h('b', { text: t('empty_' + S.tab) }), h('span', { text: t('empty_hint') })));
@@ -6875,37 +6887,39 @@
     return { mount: mount, load: load };
   })();
 
-  /* 🏥 Exceptional Facebook / Instagram comments (2026-12-22): someone was hurt after taking the product, or took a legal step. Shown above the
-   * open tickets of the brand until a person writes what was done (team_screen/social.py). We never answer the comment itself. */
+  /* 🏥 Exceptional Facebook / Instagram comments (2026-12-22): someone was hurt after taking the product, or took a legal step. A private
+   * page of the owner account (#/social), never shown to the team (team_screen/social.py answers 403). We never answer the comment itself. */
   const Social = (function () {
     const HE = {
-      title: 'תגובות חריגות מפייסבוק ואינסטגרם', health: '🏥 דיווח על פגיעה בבריאות', legal: '⚖️ צעד משפטי', severe: 'חמור', more: 'עוד {n}',
-      rule: 'לא עונים לתגובה עצמה. מאתרים את הלקוח ומטפלים בוואטסאפ או במייל. במקרה חמור מעדכנים קודם את המנהל/ת.',
+      title: 'תגובות חריגות מפייסבוק ואינסטגרם', health: '🏥 דיווח על פגיעה בבריאות', legal: '⚖️ צעד משפטי', severe: 'חמור', empty: 'אין מקרים פתוחים.',
+      rule: 'רק החשבון שלך רואה את הדף הזה. על מקרה חמור נשלח אליך גם מייל.',
       link: 'לתגובה המקורית', possible: 'לקוח עם אותו שם. לוודא שזה הוא לפני שפונים:', sure: 'הלקוח זוהה לפי {h}:', h_phone: 'טלפון', h_email: 'מייל', h_order: 'מספר הזמנה',
       none: 'לא זוהה לקוח. פותחים את התגובה, רואים את השם ומחפשים אותו במערכת.', unchecked: 'חיפוש הלקוח לא הצליח. המערכת תנסה שוב.', order: 'הזמנה {n} · {d} · {c}',
-      handle: 'סימון כטופל', what: 'מה נעשה', contacted: 'פנינו ללקוח', not_found: 'לא הצלחנו לאתר את הלקוח', not_relevant: 'לא רלוונטי',
-      note: 'מה נעשה ומה הלקוח ענה', save: 'שמירה', cancel: 'ביטול', saving: 'שומר…', fail: 'לא נשמר: {m}', done: 'טופלו', reopen: 'החזרה לטיפול', load: 'התגובות החריגות לא נטענו: {m}'
+      handle: 'סימון כטופל', what: 'מה נעשה', forwarded: 'הועבר למנהלת', contacted: 'פנינו ללקוח', not_found: 'לא הצלחנו לאתר את הלקוח', not_relevant: 'לא רלוונטי',
+      note: 'פירוט (לא חובה)', save: 'שמירה', cancel: 'ביטול', saving: 'שומר…', fail: 'לא נשמר: {m}', done: 'טופלו', reopen: 'החזרה לטיפול', load: 'התגובות החריגות לא נטענו: {m}'
     };
     const EN = {
-      title: 'Exceptional Facebook and Instagram comments', health: '🏥 Health harm reported', legal: '⚖️ Legal step', severe: 'Severe', more: '{n} more',
-      rule: 'Do not answer the comment itself. Find the customer and handle it on WhatsApp or email. For a severe case, tell the manager first.',
+      title: 'Exceptional Facebook and Instagram comments', health: '🏥 Health harm reported', legal: '⚖️ Legal step', severe: 'Severe', empty: 'No open cases.',
+      rule: 'Only your account sees this page. A severe case is also emailed to you.',
       link: 'Original comment', possible: 'A customer with the same name. Make sure it is the same person before writing:', sure: 'Customer identified by {h}:', h_phone: 'phone', h_email: 'email', h_order: 'order number',
       none: 'No customer identified. Open the comment, see the name and search for it here.', unchecked: 'The customer search failed. The system will try again.', order: 'Order {n} · {d} · {c}',
-      handle: 'Mark as handled', what: 'What was done', contacted: 'We contacted the customer', not_found: 'Could not find the customer', not_relevant: 'Not relevant',
-      note: 'What was done and what the customer answered', save: 'Save', cancel: 'Cancel', saving: 'Saving…', fail: 'Not saved: {m}', done: 'Handled', reopen: 'Reopen', load: 'The exceptional comments did not load: {m}'
+      handle: 'Mark as handled', what: 'What was done', forwarded: 'Passed to the manager', contacted: 'We contacted the customer', not_found: 'Could not find the customer', not_relevant: 'Not relevant',
+      note: 'Details (optional)', save: 'Save', cancel: 'Cancel', saving: 'Saving…', fail: 'Not saved: {m}', done: 'Handled', reopen: 'Reopen', load: 'The exceptional comments did not load: {m}'
     };
-    const en = LANG === 'en', L = en ? EN : HE, FIRST = 3;
-    const st = { items: [], err: '', ver: 0, form: null, note: '', outcome: '', busy: false, ferr: '', open: {}, seq: 0 };
+    const en = LANG === 'en', L = en ? EN : HE;
+    const st = { items: [], err: '', form: null, note: '', outcome: '', busy: false, ferr: '', open: {}, seq: 0 };
     function s(k, v) { let x = L[k]; Object.keys(v || {}).forEach(function (a) { x = x.split('{' + a + '}').join(String(v[a])); }); return x; }
-    function repaint() { st.ver++; if (S.brand && S.view !== 'dash') renderList(true); }
+    function repaint() { if (S.view === 'social') paint(); }
+    function count() { return st.items.filter(function (x) { return x.status === 'open'; }).length; }
     async function load() {
       const seq = ++st.seq;
       const r = await api('/api/social', undefined, 'GET', { quiet: true }).catch(function () { return null; });
       if (seq !== st.seq || st.busy) return;
       const items = r && r.ok && Array.isArray(r.items) ? r.items : st.items, err = r && r.ok ? '' : ((r && (r.msg || r.error)) || t('err_bad_engine'));
       if (JSON.stringify([items, err]) === JSON.stringify([st.items, st.err])) return;
-      st.items = items; st.err = err; st.ver++;
-      if (!st.form && S.brand && S.view !== 'dash') renderList();
+      st.items = items; st.err = err;
+      if (!S.menuOpen && !S.obOpen) renderTop();
+      if (!st.form) repaint();
     }
     async function save(it, body) {
       if (st.busy) return;
@@ -6918,13 +6932,13 @@
     }
     function form(it) {
       const sel = h('select', { 'aria-label': L.what, 'data-test': 'social-outcome', disabled: st.busy }, h('option', { value: '', text: L.what }));
-      ['contacted', 'not_found', 'not_relevant'].forEach(function (k) { sel.append(h('option', { value: k, text: L[k] })); });
+      ['forwarded', 'contacted', 'not_found', 'not_relevant'].forEach(function (k) { sel.append(h('option', { value: k, text: L[k] })); });
       sel.value = st.outcome;
       const ta = h('textarea', { rows: 2, maxlength: '1000', dir: 'auto', placeholder: L.note, 'aria-label': L.note, 'data-test': 'social-note', disabled: st.busy });
       ta.value = st.note;
       const ok = h('button', { type: 'button', class: 'btn small primary', 'data-test': 'social-save', text: st.busy ? L.saving : L.save,
         onclick: function () { save(it, { status: 'done', outcome: st.outcome, note: st.note }); } });
-      function chk() { ok.disabled = st.busy || !st.outcome || st.note.trim().length < 5; }
+      function chk() { ok.disabled = st.busy || !st.outcome; }
       sel.addEventListener('change', function () { st.outcome = sel.value; chk(); });
       ta.addEventListener('input', function () { st.note = ta.value; chk(); });
       chk();
@@ -6945,10 +6959,10 @@
     function card(it) {
       const done = it.status !== 'open';
       const el = h('div', { class: 'soc-card' + (it.severe && !done ? ' severe' : ''), 'data-test': 'social-card', 'data-key': it.key },
-        h('div', { class: 'soc-head' }, h('b', { text: L[it.kind] }), it.severe ? h('span', { class: 'chip soc-sev', text: L.severe }) : null, h('span', { class: 'muted small', text: fmtDate(it.last_at) })),
+        h('div', { class: 'soc-head' }, h('b', { text: L[it.kind] }), h('span', { class: 'chip', text: brandName(it.brand) }), it.severe ? h('span', { class: 'chip soc-sev', text: L.severe }) : null, h('span', { class: 'muted small', text: fmtDate(it.last_at) })),
         h('div', { class: 'soc-sum', dir: 'auto', text: (en && it.summary_en) || it.summary }));
       if (done) {
-        el.append(h('div', { class: 'small', dir: 'auto', text: L[it.outcome] + ' · ' + it.by + ' · ' + it.note }),
+        el.append(h('div', { class: 'small', dir: 'auto', text: [L[it.outcome], it.by, it.note].filter(Boolean).join(' · ') }),
           h('button', { type: 'button', class: 'btn small ghost', 'data-test': 'social-reopen', disabled: st.busy, text: L.reopen, onclick: function () { save(it, { status: 'open' }); } }));
         return el;
       }
@@ -6963,25 +6977,18 @@
         onclick: function () { st.form = it.key; st.note = ''; st.outcome = ''; st.ferr = ''; repaint(); } })));
       return el;
     }
-    /** The section above the list; null when the brand has nothing. */
-    function section(brand) {
-      const mine = st.items.filter(function (x) { return x.brand === brand; });
-      const live = mine.filter(function (x) { return x.status === 'open'; }), old = mine.filter(function (x) { return x.status !== 'open'; });
-      if (!mine.length) return st.err ? h('div', { class: 'err-box small', 'data-test': 'social-err', text: s('load', { m: st.err }) }) : null;
-      function fold(id, cls, title, n, dflt) {
-        const k = brand + '|' + id, d = h('details', { class: cls, 'data-test': 'social-' + id, open: k in st.open ? st.open[k] : dflt }, h('summary', null, title, n ? h('span', { class: 'n', text: String(n) }) : null));
-        d.addEventListener('toggle', function () { st.open[k] = d.open; });
-        return d;
-      }
-      const box = fold('box', 'soc-box' + (live.length ? '' : ' quiet'), L.title, live.length, live.length > 0);
-      if (st.err) box.append(h('div', { class: 'err-box small', text: s('load', { m: st.err }) }));
-      if (live.length) box.append(h('p', { class: 'small soc-rule', text: L.rule }));
-      live.slice(0, FIRST).forEach(function (x) { box.append(card(x)); });
-      if (live.length > FIRST) { const m = fold('more', 'old-section', s('more', { n: live.length - FIRST }), 0, false); live.slice(FIRST).forEach(function (x) { m.append(card(x)); }); box.append(m); }
-      if (old.length) { const o = fold('done', 'old-section', L.done, old.length, false); old.forEach(function (x) { o.append(card(x)); }); box.append(o); }
-      return box;
+    /** The owner's page: every brand, open cases first (the server's order), the handled ones folded. */
+    function paint() {
+      const p = $('social-pane'), live = st.items.filter(function (x) { return x.status === 'open'; }), old = st.items.filter(function (x) { return x.status !== 'open'; });
+      const was = p.querySelector('details'), open = !!(was && was.open);
+      clear(p);
+      p.append(h('h2', { text: '🔒 ' + L.title + (live.length ? ' (' + live.length + ')' : '') }), h('p', { class: 'small soc-rule', text: L.rule }));
+      if (st.err) p.append(h('div', { class: 'err-box small', 'data-test': 'social-err', text: s('load', { m: st.err }) }));
+      else if (!live.length) p.append(h('p', { class: 'muted', 'data-test': 'social-empty', text: L.empty }));
+      live.forEach(function (x) { p.append(card(x)); });
+      if (old.length) { const o = h('details', { class: 'old-section', 'data-test': 'social-done', open: open }, h('summary', { text: L.done + ' (' + old.length + ')' })); old.forEach(function (x) { o.append(card(x)); }); p.append(o); }
     }
-    return { section: section, ver: function () { return st.ver; }, busy: function () { return !!st.form; },
+    return { count: count, show: function () { $('social-pane').hidden = false; paint(); load(); },
       start: function () { load(); setInterval(function () { if (!document.hidden) load(); }, 120000); } };
   })();
 
@@ -11082,7 +11089,7 @@
     }
     S.me = r;
     Outbox.boot();                                     // sends that were in flight when the page closed: ask, never resend
-    if (canWorkRole()) Social.start();                 // exceptional Facebook / Instagram comments (2026-12-22)
+    if (S.me.is_owner) Social.start();                 // exceptional Facebook / Instagram comments: the owner only (2026-12-22)
     if (canWork()) Snooze.load();                      // his snoozed tickets (server-side: the same on every device); the read-only viewer has none
     window.addEventListener('hashchange', route);
     route();

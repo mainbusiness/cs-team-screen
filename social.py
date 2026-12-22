@@ -1,11 +1,14 @@
-"""social.py — exceptional Facebook / Instagram comments on our ads, at the top of the brand's ticket list (Owner, 2026-12-22).
+"""social.py — exceptional Facebook / Instagram comments on our ads: a private page of the OWNER account (Owner, 2026-12-22).
+
+The team never sees them ("it scares the service people, and it is not even a customer's request"): every route below answers 403 to
+anyone but the owner account (owners.py), managers and ops accounts included. A severe case is also emailed to the owner by the Mini.
 
 The Mini (CS_Engine/social_alerts) finds them: health = someone was hurt after taking the product, legal = a formal step against us. This keeps
-them OPEN until a person writes what was done. Nothing here answers, hides or deletes a comment, or writes to a customer.
+them OPEN until the owner says what was done. Nothing here answers, hides or deletes a comment, or writes to a customer.
 
-  Browser (agent / admin, own brands only; CSRF by app.py):
+  Browser (the owner account only, every brand; CSRF by app.py):
     GET  /api/social                                -> {ok, items: open first (severe, then newest) + the last closed ones}
-    POST /api/social/<key> {status, outcome, note}  -> {ok, item}      done needs an outcome and a written note; open = bring back
+    POST /api/social/<key> {status, outcome, note}  -> {ok, item}      done needs an outcome, the note is optional; open = bring back
   Machine (the Mini; HMAC token in X-HQ-Token, audience cs-social):
     POST /hq/social {items: [...]}                  -> {ok, stored}    upsert by key; a new comment on a closed alert opens it again
 """
@@ -19,14 +22,15 @@ import time
 
 from flask import jsonify, request
 
+import owners
 import sysreq
 
 HQ_USER, HQ_AUD = "hq-social", "cs-social"
 MACHINE_PATH_RE = re.compile(r"^/hq/social$")
 KEY_RE = re.compile(r"^[0-9a-f]{24}$")
 BRAND_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,29}$")
-OUTCOMES = ("contacted", "not_found", "not_relevant")
-NOTE_MIN, NOTE_MAX, ITEMS_MAX, DONE_SHOWN = 5, 1000, 500, 20
+OUTCOMES = ("forwarded", "contacted", "not_found", "not_relevant")
+NOTE_MAX, ITEMS_MAX, DONE_SHOWN = 1000, 500, 20
 
 
 def _s(v, n):
@@ -124,11 +128,11 @@ def register(app, d):
     """d: api_user, json_error, ui_lang, store (users: names + audit), social, token_secret (callable)."""
     alerts, users = d["social"], d["store"]
 
-    def worker():
+    def owner():
         u, err = d["api_user"]()
         if err:
             return None, err
-        if not {"agent", "admin"} & set(u.get("roles", [])):
+        if not owners.is_hidden(u["username"]):
             return None, d["json_error"]("forbidden_role", 403, d["ui_lang"](u))
         return u, None
 
@@ -140,11 +144,11 @@ def register(app, d):
 
     @app.get("/api/social")
     def social_list():
-        u, err = worker()
+        u, err = owner()
         if err:
             return err
         nm = names()
-        rows = [public(r, nm) for r in alerts.all().values() if r["data"]["brand"] in u.get("brands", [])]
+        rows = [public(r, nm) for r in alerts.all().values()]
         live = sorted((r for r in rows if r["status"] == "open"), key=lambda r: r["last_at"], reverse=True)
         live.sort(key=lambda r: (not r["severe"], r["kind"] != "health"))
         done = {}
@@ -156,17 +160,17 @@ def register(app, d):
 
     @app.post("/api/social/<key>")
     def social_decide(key):
-        u, err = worker()
+        u, err = owner()
         if err:
             return err
         lang, b = d["ui_lang"](u), request.get_json(silent=True)
         if not isinstance(b, dict) or not KEY_RE.match(key) or b.get("status") not in ("open", "done"):
             return d["json_error"]("bad_request", 400, lang)
         cur = alerts.all().get(key)
-        if not cur or cur["data"]["brand"] not in u.get("brands", []):      # another brand's alert does not exist for her
+        if not cur:
             return d["json_error"]("not_found", 404, lang)
         note, outcome = _s(b.get("note"), NOTE_MAX), b.get("outcome")
-        if b["status"] == "done" and (outcome not in OUTCOMES or len(note) < NOTE_MIN):
+        if b["status"] == "done" and outcome not in OUTCOMES:
             return d["json_error"]("social_bad_note", 400, lang)
 
         def put(old):
