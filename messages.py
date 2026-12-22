@@ -31,6 +31,7 @@ PROXY = {
                              "The sample has brands you cannot see: only a manager with every brand can finish the check."),
     "engine_error": ("המנוע לא ענה כרגע. נסו שוב בעוד רגע.", "The engine did not answer. Try again in a moment."),
     # system change requests to the owner (sysreq.py, 2026-10-25)
+    "social_bad_note": ("בחרו מה נעשה וכתבו פירוט קצר (5 תווים לפחות).", "Choose what was done and write a short note (at least 5 characters)."),
     "sysreq_bad_text": ("כתבו מה הבעיה ומה צריך להשתנות: בין 10 ל-2000 תווים.", "Describe the problem and what should change: 10 to 2000 characters."),
     "sysreq_bad_brand": ("בחרו מותג מהרשימה (או כל המותגים).", "Pick a brand from the list (or all brands)."),
     "sysreq_bad_ticket": ("מספר הפנייה / ההזמנה לא תקין: בלי רווחים ובלי עברית, עד 80 תווים.", "The ticket / order reference is not valid: no spaces, up to 80 characters."),

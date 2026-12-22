@@ -1228,3 +1228,20 @@ html[dir=ltr] .sla-card > summary .l::after { content: ' \25B8'; }
 .sla-card .sla-more { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(127,127,127,.25); display: grid; gap: 2px; }
 .sla-card.total .sla-more { color: inherit; }
 .sla-cards { align-items: start; }
+
+/* exceptional Facebook / Instagram comments above the list (2026-12-22) */
+.soc-box { border: 1px solid var(--danger); border-radius: 10px; padding: 8px 10px; margin: 0 0 12px; }
+.soc-box.quiet { border-color: var(--line); }
+.soc-box > summary { cursor: pointer; font-weight: 700; display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.soc-box > summary .n { font-size: 13px; padding: 1px 9px; border-radius: 999px; background: var(--danger-bg); color: var(--danger); }
+.soc-rule { margin: 6px 0; color: var(--muted); }
+.soc-card { border-top: 1px solid var(--line); padding: 10px 0; overflow-wrap: anywhere; }
+.soc-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.chip.soc-sev { background: var(--danger-bg); color: var(--danger); }
+.soc-sum { margin: 4px 0; }
+.soc-com { background: var(--bg); border-radius: 8px; padding: 6px 10px; margin: 6px 0; }
+.soc-q { white-space: pre-wrap; }
+.soc-who { font-size: 14px; margin: 6px 0; }
+.soc-t { display: flex; gap: 6px; align-items: flex-start; padding: 6px 0; }
+.soc-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.soc-form select, .soc-form textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; margin: 4px 0; border: 1px solid var(--line); border-radius: 8px; font: inherit; }

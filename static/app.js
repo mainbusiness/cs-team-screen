@@ -1961,11 +1961,12 @@
     const err = S.bootErr[S.brand];
     let rows = rowsFor(S.tab);
     const sig = JSON.stringify([S.brand, S.tab, S.ticketId, S.chan || 'all', S.disp ? 1 : 0, S.search.note || '', err || '', S.tab === 'search' ? [S.search.q, S.search.err, S.search.res] : rows,
-      S.tab === 'auto' ? [S.auto[S.brand], S.autoMsg] : null, Outbox.ver(), Snooze.ver(), S.tab === 'autoreply' ? [S.ar[S.brand], S.autoMsg] : null, LANG === 'en' ? S.rowTr : null]);
+      S.tab === 'auto' ? [S.auto[S.brand], S.autoMsg] : null, Outbox.ver(), Snooze.ver(), S.tab === 'autoreply' ? [S.ar[S.brand], S.autoMsg] : null, LANG === 'en' ? S.rowTr : null, Social.ver()]);
     if (!force && sig === S.listSig) return;           // nothing changed: zero DOM work
     if (lp.contains(document.activeElement) && S.tab !== 'search' && !force) return;
     if (S.tab === 'auto' && !force && AutoCancel.busy()) return;     // never rebuild under an edited reply
     if (S.tab === 'autoreply' && !force && AutoReply.busy()) return;
+    if (S.tab === 'ready' && !force && Social.busy()) return;         // never rebuild under a note being written
     S.listSig = sig;
 
     let searchBox = lp.querySelector('.search-box');
@@ -2012,6 +2013,8 @@
       lp.append(seg);
     }
     // the dispute filter lives in the tabs bar (dispFilterBtn, 2026-12-18)
+    const soc = S.tab === 'ready' && !S.disp && canWork() ? Social.section(S.brand) : null;     // exceptional comments first (2026-12-22)
+    if (soc) lp.append(soc);
     if (!rows.length) {
       if (S.disp) { lp.append(h('div', { class: 'empty', 'data-test': 'disp-empty' }, h('b', { text: t('disp_empty') }))); return; }
       lp.append(h('div', { class: 'empty' }, h('b', { text: t('empty_' + S.tab) }), h('span', { text: t('empty_hint') })));
@@ -6872,6 +6875,116 @@
     return { mount: mount, load: load };
   })();
 
+  /* 🏥 Exceptional Facebook / Instagram comments (2026-12-22): someone was hurt after taking the product, or took a legal step. Shown above the
+   * open tickets of the brand until a person writes what was done (team_screen/social.py). We never answer the comment itself. */
+  const Social = (function () {
+    const HE = {
+      title: 'תגובות חריגות מפייסבוק ואינסטגרם', health: '🏥 דיווח על פגיעה בבריאות', legal: '⚖️ צעד משפטי', severe: 'חמור', more: 'עוד {n}',
+      rule: 'לא עונים לתגובה עצמה. מאתרים את הלקוח ומטפלים בוואטסאפ או במייל. במקרה חמור מעדכנים קודם את המנהל/ת.',
+      link: 'לתגובה המקורית', possible: 'לקוח עם אותו שם. לוודא שזה הוא לפני שפונים:', sure: 'הלקוח זוהה לפי {h}:', h_phone: 'טלפון', h_email: 'מייל', h_order: 'מספר הזמנה',
+      none: 'לא זוהה לקוח. פותחים את התגובה, רואים את השם ומחפשים אותו במערכת.', unchecked: 'חיפוש הלקוח לא הצליח. המערכת תנסה שוב.', order: 'הזמנה {n} · {d} · {c}',
+      handle: 'סימון כטופל', what: 'מה נעשה', contacted: 'פנינו ללקוח', not_found: 'לא הצלחנו לאתר את הלקוח', not_relevant: 'לא רלוונטי',
+      note: 'מה נעשה ומה הלקוח ענה', save: 'שמירה', cancel: 'ביטול', saving: 'שומר…', fail: 'לא נשמר: {m}', done: 'טופלו', reopen: 'החזרה לטיפול', load: 'התגובות החריגות לא נטענו: {m}'
+    };
+    const EN = {
+      title: 'Exceptional Facebook and Instagram comments', health: '🏥 Health harm reported', legal: '⚖️ Legal step', severe: 'Severe', more: '{n} more',
+      rule: 'Do not answer the comment itself. Find the customer and handle it on WhatsApp or email. For a severe case, tell the manager first.',
+      link: 'Original comment', possible: 'A customer with the same name. Make sure it is the same person before writing:', sure: 'Customer identified by {h}:', h_phone: 'phone', h_email: 'email', h_order: 'order number',
+      none: 'No customer identified. Open the comment, see the name and search for it here.', unchecked: 'The customer search failed. The system will try again.', order: 'Order {n} · {d} · {c}',
+      handle: 'Mark as handled', what: 'What was done', contacted: 'We contacted the customer', not_found: 'Could not find the customer', not_relevant: 'Not relevant',
+      note: 'What was done and what the customer answered', save: 'Save', cancel: 'Cancel', saving: 'Saving…', fail: 'Not saved: {m}', done: 'Handled', reopen: 'Reopen', load: 'The exceptional comments did not load: {m}'
+    };
+    const en = LANG === 'en', L = en ? EN : HE, FIRST = 3;
+    const st = { items: [], err: '', ver: 0, form: null, note: '', outcome: '', busy: false, ferr: '', open: {}, seq: 0 };
+    function s(k, v) { let x = L[k]; Object.keys(v || {}).forEach(function (a) { x = x.split('{' + a + '}').join(String(v[a])); }); return x; }
+    function repaint() { st.ver++; if (S.brand && S.view !== 'dash') renderList(true); }
+    async function load() {
+      const seq = ++st.seq;
+      const r = await api('/api/social', undefined, 'GET', { quiet: true }).catch(function () { return null; });
+      if (seq !== st.seq || st.busy) return;
+      const items = r && r.ok && Array.isArray(r.items) ? r.items : st.items, err = r && r.ok ? '' : ((r && (r.msg || r.error)) || t('err_bad_engine'));
+      if (JSON.stringify([items, err]) === JSON.stringify([st.items, st.err])) return;
+      st.items = items; st.err = err; st.ver++;
+      if (!st.form && S.brand && S.view !== 'dash') renderList();
+    }
+    async function save(it, body) {
+      if (st.busy) return;
+      st.busy = true; st.ferr = ''; repaint();
+      const r = await api('/api/social/' + it.key, body, 'POST').catch(function () { return null; });
+      st.busy = false; st.seq++;
+      if (r && r.ok) { st.items = st.items.map(function (x) { return x.key === it.key ? r.item : x; }); st.form = null; }
+      else st.ferr = s('fail', { m: (r && (r.msg || r.error)) || t('err_bad_engine') });
+      repaint();
+    }
+    function form(it) {
+      const sel = h('select', { 'aria-label': L.what, 'data-test': 'social-outcome', disabled: st.busy }, h('option', { value: '', text: L.what }));
+      ['contacted', 'not_found', 'not_relevant'].forEach(function (k) { sel.append(h('option', { value: k, text: L[k] })); });
+      sel.value = st.outcome;
+      const ta = h('textarea', { rows: 2, maxlength: '1000', dir: 'auto', placeholder: L.note, 'aria-label': L.note, 'data-test': 'social-note', disabled: st.busy });
+      ta.value = st.note;
+      const ok = h('button', { type: 'button', class: 'btn small primary', 'data-test': 'social-save', text: st.busy ? L.saving : L.save,
+        onclick: function () { save(it, { status: 'done', outcome: st.outcome, note: st.note }); } });
+      function chk() { ok.disabled = st.busy || !st.outcome || st.note.trim().length < 5; }
+      sel.addEventListener('change', function () { st.outcome = sel.value; chk(); });
+      ta.addEventListener('input', function () { st.note = ta.value; chk(); });
+      chk();
+      return h('div', { class: 'soc-form' }, sel, ta, st.ferr ? h('div', { class: 'err-box small', role: 'alert', text: st.ferr }) : null,
+        h('div', { class: 'soc-act' }, ok, h('button', { type: 'button', class: 'btn small ghost', disabled: st.busy, text: L.cancel, onclick: function () { st.form = null; st.ferr = ''; repaint(); } })));
+    }
+    function who(it) {
+      const m = it.match || {}, box = h('div', { class: 'soc-who', 'data-test': 'social-match', 'data-how': m.how });
+      if (m.how === 'none' || m.how === 'unchecked' || !m.how) { box.append(h('span', { text: m.how === 'unchecked' ? L.unchecked : L.none })); return box; }
+      box.append(h('div', { text: m.how === 'name' ? L.possible : s('sure', { h: L['h_' + m.how] }) }));
+      m.tickets.forEach(function (x) {
+        box.append(h('a', { class: 'soc-t', 'data-test': 'social-ticket', href: '#/b/' + encodeURIComponent(it.brand) + '/t/' + encodeURIComponent(x.id) },
+          icon(x.channel === 'whatsapp' ? 'wa' : 'mail'), h('span', { dir: 'auto', text: (x.name ? x.name + ' · ' : '') + x.summary })));
+      });
+      m.orders.forEach(function (o) { box.append(h('div', { class: 'small', dir: 'auto', text: s('order', { n: o.name, d: o.ordered, c: o.customer }) })); });
+      return box;
+    }
+    function card(it) {
+      const done = it.status !== 'open';
+      const el = h('div', { class: 'soc-card' + (it.severe && !done ? ' severe' : ''), 'data-test': 'social-card', 'data-key': it.key },
+        h('div', { class: 'soc-head' }, h('b', { text: L[it.kind] }), it.severe ? h('span', { class: 'chip soc-sev', text: L.severe }) : null, h('span', { class: 'muted small', text: fmtDate(it.last_at) })),
+        h('div', { class: 'soc-sum', dir: 'auto', text: (en && it.summary_en) || it.summary }));
+      if (done) {
+        el.append(h('div', { class: 'small', dir: 'auto', text: L[it.outcome] + ' · ' + it.by + ' · ' + it.note }),
+          h('button', { type: 'button', class: 'btn small ghost', 'data-test': 'social-reopen', disabled: st.busy, text: L.reopen, onclick: function () { save(it, { status: 'open' }); } }));
+        return el;
+      }
+      it.comments.forEach(function (c) {
+        const u = safeUrl(c.link);
+        el.append(h('div', { class: 'soc-com' }, h('div', { class: 'soc-q', dir: 'auto', text: c.text }), en && c.text_en ? h('div', { class: 'small', dir: 'ltr', text: c.text_en }) : null,
+          u ? h('a', { class: 'small', href: u, target: '_blank', rel: 'noopener noreferrer', text: L.link + (c.platform === 'ig' ? ' (Instagram)' : ' (Facebook)') }) : null));
+      });
+      el.append(who(it));
+      if (st.form === it.key) el.append(form(it));
+      else el.append(h('div', { class: 'soc-act' }, h('button', { type: 'button', class: 'btn small', 'data-test': 'social-handle', text: L.handle,
+        onclick: function () { st.form = it.key; st.note = ''; st.outcome = ''; st.ferr = ''; repaint(); } })));
+      return el;
+    }
+    /** The section above the list; null when the brand has nothing. */
+    function section(brand) {
+      const mine = st.items.filter(function (x) { return x.brand === brand; });
+      const live = mine.filter(function (x) { return x.status === 'open'; }), old = mine.filter(function (x) { return x.status !== 'open'; });
+      if (!mine.length) return st.err ? h('div', { class: 'err-box small', 'data-test': 'social-err', text: s('load', { m: st.err }) }) : null;
+      function fold(id, cls, title, n, dflt) {
+        const k = brand + '|' + id, d = h('details', { class: cls, 'data-test': 'social-' + id, open: k in st.open ? st.open[k] : dflt }, h('summary', null, title, n ? h('span', { class: 'n', text: String(n) }) : null));
+        d.addEventListener('toggle', function () { st.open[k] = d.open; });
+        return d;
+      }
+      const box = fold('box', 'soc-box' + (live.length ? '' : ' quiet'), L.title, live.length, live.length > 0);
+      if (st.err) box.append(h('div', { class: 'err-box small', text: s('load', { m: st.err }) }));
+      if (live.length) box.append(h('p', { class: 'small soc-rule', text: L.rule }));
+      live.slice(0, FIRST).forEach(function (x) { box.append(card(x)); });
+      if (live.length > FIRST) { const m = fold('more', 'old-section', s('more', { n: live.length - FIRST }), 0, false); live.slice(FIRST).forEach(function (x) { m.append(card(x)); }); box.append(m); }
+      if (old.length) { const o = fold('done', 'old-section', L.done, old.length, false); old.forEach(function (x) { o.append(card(x)); }); box.append(o); }
+      return box;
+    }
+    return { section: section, ver: function () { return st.ver; }, busy: function () { return !!st.form; },
+      start: function () { load(); setInterval(function () { if (!document.hidden) load(); }, 120000); } };
+  })();
+
   // ---------------------------------------------------------------- system change requests (Owner, 2026-10-25; no approval since 2026-10-30)
   /* "שהוא יוכל לשלוח העברות לתקן את המערכת עצמה לא רק את התשובות של ה-AI."
    *  2026-10-30 (Guy): "שאני לא צריך לאשר דברים שהמנהל של השירות לקוחות שולח בבקשות" — the Mac Mini approves every request it pulls
@@ -10969,6 +11082,7 @@
     }
     S.me = r;
     Outbox.boot();                                     // sends that were in flight when the page closed: ask, never resend
+    if (canWorkRole()) Social.start();                 // exceptional Facebook / Instagram comments (2026-12-22)
     if (canWork()) Snooze.load();                      // his snoozed tickets (server-side: the same on every device); the read-only viewer has none
     window.addEventListener('hashchange', route);
     route();

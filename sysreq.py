@@ -77,7 +77,7 @@ def mint_token(secret, now=None, ttl_s=120):
     return p + "." + b64url(hmac.new(secret.encode(), p.encode("ascii"), hashlib.sha256).digest())
 
 
-def verify_token(secret, token, now=None):
+def verify_token(secret, token, now=None, user=HQ_USER, aud=HQ_AUD):
     """None when valid, else a short reason. Constant-time signature check BEFORE the payload is parsed."""
     if not isinstance(secret, str) or len(secret) < 32:
         return "no secret"
@@ -107,7 +107,7 @@ def verify_token(secret, token, now=None):
         return "issued in the future"
     if exp - iat > HQ_TTL_MAX_S:
         return "lifetime too long"
-    if c.get("aud") != HQ_AUD or c.get("user") != HQ_USER or c.get("role") != HQ_USER:
+    if c.get("aud") != aud or c.get("user") != user or c.get("role") != user:
         return "wrong audience"
     return None
 

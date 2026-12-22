@@ -14,6 +14,7 @@ What lives here (own `screen_*` tables, nothing shared with the core engine's ta
   screen_backup    full tar.gz of the old disk (taken once, by the first boot that sees the disk)
   screen_meta      import marker + counts
   screen_system_requests  the managers' system change requests for the owner (sysreq.py, 2026-10-25)
+  screen_social_alerts  exceptional Facebook / Instagram comments and what was done about each (social.py, 2026-12-22)
   screen_notice_acks  who acknowledged which must-read notice, and when (notice.py, 2026-10-26)
   screen_quality_days / screen_quality_ratings  the CS manager's daily sampled quality check (quality.py, 2026-11-12)
 
@@ -55,6 +56,7 @@ create table if not exists screen_system_requests(id bigserial primary key, rid 
                                                   guy_reply text not null default '');
 create index if not exists screen_system_requests_upd on screen_system_requests(updated_at);
 alter table screen_system_requests add column if not exists kind text not null default 'change';
+create table if not exists screen_social_alerts(key text primary key, rec jsonb not null);
 create table if not exists screen_notice_acks(username text not null, notice_id text not null, acked_at double precision not null,
                                               primary key (username, notice_id));
 create table if not exists screen_quality_days(day text primary key, sample jsonb not null, created_at double precision not null,
@@ -301,7 +303,7 @@ def reset_all(url):
     db = DB(url, size=1)
     init(db)
     for t in ("screen_users", "screen_audit", "screen_activity", "screen_snap", "screen_snooze", "screen_translate", "screen_backup", "screen_meta",
-              "screen_system_requests", "screen_notice_acks", "screen_quality_days", "screen_quality_ratings"):
+              "screen_system_requests", "screen_notice_acks", "screen_quality_days", "screen_quality_ratings", "screen_social_alerts"):
         db.x("truncate %s restart identity" % t)
     for c in list(db._q.queue):
         c.close()

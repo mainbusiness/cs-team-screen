@@ -42,6 +42,7 @@ import dashboard
 import security
 import sla
 import snooze
+import social
 import sysreq
 import notice
 import owners
@@ -259,6 +260,8 @@ def create_app(overrides=None):
         if request.path.startswith("/bot/zipfix"):       # machine route: no session, authenticated by X-Zipbot-Token instead
             return
         if sysreq.MACHINE_PATH_RE.match(request.path):   # the two machine routes only (the Mini): no session, HMAC token in X-HQ-Token
+            return
+        if social.MACHINE_PATH_RE.match(request.path):   # exceptional comments from the Mini: no session, HMAC token in X-HQ-Token
             return
         if digest.MACHINE_PATH_RE.match(request.path):   # the end-of-day sender (the Mac): no session, X-Digest-Token = DIGEST_SECRET
             return
@@ -760,6 +763,12 @@ def create_app(overrides=None):
         o.get("SYSREQ_PATH", os.environ.get("SYSREQ_PATH", os.path.join(cache_base, "system-requests.json")))))
     app.extensions["cs"]["sysreq"] = sysreq_store
     sysreq.register(app, {"api_user": api_user, "json_error": json_error, "ui_lang": ui_lang, "store": store, "sysreq": sysreq_store,
+                          "token_secret": lambda: app.config["TOKEN_SECRET"]})
+
+    # exceptional Facebook / Instagram comments (2026-12-22): the brand's agents see them above the ticket list until handled
+    social_store = o.get("SOCIAL_STORE") or (social.PgSocialStore(pgdb) if pgdb else social.SocialStore(
+        o.get("SOCIAL_PATH", os.environ.get("SOCIAL_PATH", os.path.join(cache_base, "social-alerts.json")))))
+    social.register(app, {"api_user": api_user, "json_error": json_error, "ui_lang": ui_lang, "store": store, "social": social_store,
                           "token_secret": lambda: app.config["TOKEN_SECRET"]})
 
     # must-read notices (Owner, 2026-10-26: the Kaching subscriptions procedure for Manager): modal until each user acks, then in the menu
