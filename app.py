@@ -479,7 +479,8 @@ def create_app(overrides=None):
             # the owner 2026-12-17: brands she may only READ - never in `brands`, so no list/board/zip/scan loop over `brands` ever reaches them
             "view_brands": [{"id": b, "connected": b in engines, "read_only": True} for b in (u.get("view_brands") or [])
                             if b not in u.get("brands", []) and erole not in (None, "viewer")],
-            "can_manage_users": is_manager(u), "is_admin": "admin" in u.get("roles", []), "is_owner": owners.is_hidden(u["username"]), "read_only": erole == "viewer",
+            "can_manage_users": is_manager(u), "is_admin": "admin" in u.get("roles", []), "is_owner": owners.is_hidden(u["username"]),
+            "social": social.can_see(u["username"]), "read_only": erole == "viewer",
             "valid_brands": valid_brands if is_manager(u) else [], "roles": list(ROLES),
             "mock": mock, "warnings": warnings, "assistant": bool(api_key) or mock or bool(o.get("LLM")),
             "sales_sheet_url": dashboard.SALES_SHEET_URL if "admin" in u.get("roles", []) else "",   # the managers' sales table mirror (Google Sheet)

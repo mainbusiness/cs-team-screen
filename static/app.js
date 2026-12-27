@@ -1394,8 +1394,8 @@
     $('dash-pane').hidden = true;
     $('social-pane').hidden = true;
     if (r.view !== 'zip') Zip.leave();
-    if (r.view === 'social') {                         // the owner's private page (2026-12-22); the server answers 403 to anyone else
-      if (!S.me.is_owner) return go('#/', true);
+    if (r.view === 'social') {                         // the handler and the owner (2026-12-28); the server answers 403 to anyone else
+      if (!S.me.social) return go('#/', true);
       S.view = 'social';
       $('users-pane').hidden = true;
       $('settings-pane').hidden = true;
@@ -1483,9 +1483,9 @@
     // phone (<=640px): the bar keeps ONE row (tabs / ticket head / menu are pinned to its height) — links collapse to icon / short label, never hidden
     const dl = LANG === 'en' ? 'Managers' : 'לוח מנהלים';
     if ((S.me.can_manage_users || isViewer()) && S.view !== 'dash') top.append(h('a', { class: 'dash-link', href: '#/dash', 'data-test': 'dash-link', title: dl, 'aria-label': dl }, '📊', h('span', { class: 'tb-long', text: ' ' + dl })));
-    if (S.me.is_owner && S.view !== 'social') {
+    if (S.me.social && S.view !== 'social') {
       const n = Social.count(), ol = (LANG === 'en' ? 'Exceptional comments' : 'תגובות חריגות');
-      top.append(h('a', { class: 'dash-link', href: '#/social', 'data-test': 'social-link', title: ol, 'aria-label': ol }, '🔒', h('span', { class: 'tb-long', text: ' ' + ol }), n ? ' ' + n : null));
+      top.append(h('a', { class: 'dash-link', href: '#/social', 'data-test': 'social-link', title: ol, 'aria-label': ol }, '🏥', h('span', { class: 'tb-long', text: ' ' + ol }), n ? ' ' + n : null));
     }
     if (canWork() && brands.length && S.view !== 'zip') {          // phone (<=640px): hidden by CSS, the ☰ menu carries it — the bar has no room
       const zl = LANG === 'en' ? 'Zip-code fill' : 'מילוי מיקודים';
@@ -1555,6 +1555,8 @@
     clear(el);
     if (S.me.mock) el.append(h('p', { class: 'banner info', text: t('mock') }));
     (S.me.warnings || []).forEach(function (w) { el.append(h('p', { class: 'banner danger', text: t(w) })); });
+    const sob = Social.banner();                                     // a customer was hurt or took a legal step (2026-12-28): the handler only
+    if (sob) el.append(sob);
     const slab = S.me.can_manage_users ? Sla.banner() : null;          // SLA alert (2026-10-24): managers only, business hours only
     if (slab) el.append(slab);
     const qb = Quality.can() ? Quality.banner() : null;               // the daily quality check is still open (2026-11-12): managers only
@@ -6995,23 +6997,29 @@
     return { mount: mount, load: load };
   })();
 
-  /* 🏥 Exceptional Facebook / Instagram comments (2026-12-22): someone was hurt after taking the product, or took a legal step. A private
-   * page of the owner account (#/social), never shown to the team (team_screen/social.py answers 403). We never answer the comment itself. */
+  /* 🏥 Exceptional Facebook / Instagram comments (2026-12-22): someone was hurt after taking the product, or took a legal step. The
+   * service manager handles them (2026-12-28), the owner can look; the agents never see them (social.py answers 403). We never answer the comment itself. */
   const Social = (function () {
     const HE = {
       title: 'תגובות חריגות מפייסבוק ואינסטגרם', health: '🏥 דיווח על פגיעה בבריאות', legal: '⚖️ צעד משפטי', severe: 'חמור', empty: 'אין מקרים פתוחים.',
-      rule: 'רק החשבון שלך רואה את הדף הזה. על מקרה חמור נשלח אליך גם מייל.',
+      rule: 'מה עושים: מוצאים את הלקוח, נותנים לו החזר כספי מלא ודואגים שיהיה הכי מרוצה שאפשר. אפשר להעביר לצוות, והמקרה נשאר פתוח עד שמסמנים שטופל. לא עונים בתגובה עצמה. מקרה חמור שלא טופל 3 ימים עולה להנהלה.',
+      rule_owner: 'מנהלת השירות מטפלת במקרים האלה. מייל אליך יוצא רק על מקרה חמור שלא טופל 3 ימים.', no_brand: 'מותג לא ידוע',
+      pass: 'העברתי לצוות', passed: 'הועבר לצוות', copy: 'העתקת הודעה לצוות', ask: 'צריך לתת ללקוח החזר כספי מלא ולוודא שהוא מרוצה.',
+      banner_one: 'לקוח אחד דיווח על פגיעה או על צעד משפטי ומחכה לטיפול שלך.', banner: '{n} לקוחות דיווחו על פגיעה או על צעד משפטי ומחכים לטיפול שלך.', go: 'לטיפול',
       link: 'לתגובה המקורית', possible: 'לקוח עם אותו שם. לוודא שזה הוא לפני שפונים:', sure: 'הלקוח זוהה לפי {h}:', h_phone: 'טלפון', h_email: 'מייל', h_order: 'מספר הזמנה',
       none: 'לא זוהה לקוח. פותחים את התגובה, רואים את השם ומחפשים אותו במערכת.', unchecked: 'חיפוש הלקוח לא הצליח. המערכת תנסה שוב.', order: 'הזמנה {n} · {d} · {c}',
-      handle: 'סימון כטופל', what: 'מה נעשה', forwarded: 'הועבר למנהלת', contacted: 'פנינו ללקוח', not_found: 'לא הצלחנו לאתר את הלקוח', not_relevant: 'לא רלוונטי',
+      handle: 'סימון כטופל', what: 'מה נעשה', forwarded: 'הועבר למנהלת', refunded: 'הלקוח קיבל החזר מלא', contacted: 'טופל מול הלקוח בלי החזר', not_found: 'לא הצלחנו לאתר את הלקוח', not_relevant: 'לא רלוונטי',
       note: 'פירוט (לא חובה)', save: 'שמירה', cancel: 'ביטול', saving: 'שומר…', fail: 'לא נשמר: {m}', done: 'טופלו', reopen: 'החזרה לטיפול', load: 'התגובות החריגות לא נטענו: {m}'
     };
     const EN = {
       title: 'Exceptional Facebook and Instagram comments', health: '🏥 Health harm reported', legal: '⚖️ Legal step', severe: 'Severe', empty: 'No open cases.',
-      rule: 'Only your account sees this page. A severe case is also emailed to you.',
+      rule: 'What to do: find the customer, give a full refund and make them as happy as possible. You can pass it to the team; the case stays open until it is marked as handled. Do not answer the comment itself. A severe case not handled within 3 days goes to the management.',
+      rule_owner: 'The service manager handles these. You get an email only about a severe case not handled within 3 days.', no_brand: 'Unknown brand',
+      pass: 'I passed it to the team', passed: 'Passed to the team', copy: 'Copy a message for the team', ask: 'Please give the customer a full refund and make sure they are happy.',
+      banner_one: 'One customer reported harm or a legal step and is waiting for you.', banner: '{n} customers reported harm or a legal step and are waiting for you.', go: 'Handle',
       link: 'Original comment', possible: 'A customer with the same name. Make sure it is the same person before writing:', sure: 'Customer identified by {h}:', h_phone: 'phone', h_email: 'email', h_order: 'order number',
       none: 'No customer identified. Open the comment, see the name and search for it here.', unchecked: 'The customer search failed. The system will try again.', order: 'Order {n} · {d} · {c}',
-      handle: 'Mark as handled', what: 'What was done', forwarded: 'Passed to the manager', contacted: 'We contacted the customer', not_found: 'Could not find the customer', not_relevant: 'Not relevant',
+      handle: 'Mark as handled', what: 'What was done', forwarded: 'Passed to the manager', refunded: 'The customer got a full refund', contacted: 'Settled with the customer, no refund', not_found: 'Could not find the customer', not_relevant: 'Not relevant',
       note: 'Details (optional)', save: 'Save', cancel: 'Cancel', saving: 'Saving…', fail: 'Not saved: {m}', done: 'Handled', reopen: 'Reopen', load: 'The exceptional comments did not load: {m}'
     };
     const en = LANG === 'en', L = en ? EN : HE;
@@ -7027,11 +7035,12 @@
       if (JSON.stringify([items, err]) === JSON.stringify([st.items, st.err])) return;
       st.items = items; st.err = err;
       if (!S.menuOpen && !S.obOpen) renderTop();
+      renderBanners();
       if (!st.form) repaint();
     }
     async function save(it, body) {
       if (st.busy) return;
-      st.busy = true; st.ferr = ''; repaint();
+      st.busy = true; st.ferr = ''; st.last = it.key; repaint();
       const r = await api('/api/social/' + it.key, body, 'POST').catch(function () { return null; });
       st.busy = false; st.seq++;
       if (r && r.ok) { st.items = st.items.map(function (x) { return x.key === it.key ? r.item : x; }); st.form = null; }
@@ -7040,7 +7049,7 @@
     }
     function form(it) {
       const sel = h('select', { 'aria-label': L.what, 'data-test': 'social-outcome', disabled: st.busy }, h('option', { value: '', text: L.what }));
-      ['forwarded', 'contacted', 'not_found', 'not_relevant'].forEach(function (k) { sel.append(h('option', { value: k, text: L[k] })); });
+      ['refunded', 'contacted', 'not_found', 'not_relevant'].forEach(function (k) { sel.append(h('option', { value: k, text: L[k] })); });
       sel.value = st.outcome;
       const ta = h('textarea', { rows: 2, maxlength: '1000', dir: 'auto', placeholder: L.note, 'aria-label': L.note, 'data-test': 'social-note', disabled: st.busy });
       ta.value = st.note;
@@ -7064,10 +7073,21 @@
       m.orders.forEach(function (o) { box.append(h('div', { class: 'small', dir: 'auto', text: s('order', { n: o.name, d: o.ordered, c: o.customer }) })); });
       return box;
     }
+    function brand(it) { return it.brand === 'unknown' ? L.no_brand : brandName(it.brand); }
+    /** What the manager pastes to the agent who will handle it: the case, the comment, who it may be, what to do. */
+    function teamText(it) {
+      const m = it.match || {}, a = [brand(it) + ': ' + ((en && it.summary_en) || it.summary)];
+      it.comments.forEach(function (c) { a.push('"' + ((en && c.text_en) || c.text) + '"'); if (safeUrl(c.link)) a.push(c.link); });
+      if (m.how === 'name') a.push(L.possible);
+      (m.orders || []).forEach(function (o) { a.push(s('order', { n: o.name, d: o.ordered, c: o.customer })); });
+      (m.tickets || []).forEach(function (x) { a.push(location.origin + '/cs#/b/' + encodeURIComponent(it.brand) + '/t/' + encodeURIComponent(x.id)); });
+      return a.concat(L.ask).join('\n');
+    }
     function card(it) {
       const done = it.status !== 'open';
       const el = h('div', { class: 'soc-card' + (it.severe && !done ? ' severe' : ''), 'data-test': 'social-card', 'data-key': it.key },
-        h('div', { class: 'soc-head' }, h('b', { text: L[it.kind] }), h('span', { class: 'chip', text: brandName(it.brand) }), it.severe ? h('span', { class: 'chip soc-sev', text: L.severe }) : null, h('span', { class: 'muted small', text: fmtDate(it.last_at) })),
+        h('div', { class: 'soc-head' }, h('b', { text: L[it.kind] }), h('span', { class: 'chip', text: brand(it) }), it.severe ? h('span', { class: 'chip soc-sev', text: L.severe }) : null,
+          !done && it.passed_at ? h('span', { class: 'chip', 'data-test': 'social-passed', text: L.passed + ' · ' + fmtDate(new Date(it.passed_at * 1000).toISOString()) }) : null, h('span', { class: 'muted small', text: fmtDate(it.last_at) })),
         h('div', { class: 'soc-sum', dir: 'auto', text: (en && it.summary_en) || it.summary }));
       if (done) {
         el.append(h('div', { class: 'small', dir: 'auto', text: [L[it.outcome], it.by, it.note].filter(Boolean).join(' · ') }),
@@ -7082,21 +7102,31 @@
       el.append(who(it));
       if (st.form === it.key) el.append(form(it));
       else el.append(h('div', { class: 'soc-act' }, h('button', { type: 'button', class: 'btn small', 'data-test': 'social-handle', text: L.handle,
-        onclick: function () { st.form = it.key; st.note = ''; st.outcome = ''; st.ferr = ''; repaint(); } })));
+        onclick: function () { st.form = it.key; st.note = ''; st.outcome = ''; st.ferr = ''; repaint(); } }),
+        h('button', { type: 'button', class: 'btn small ghost', 'data-test': 'social-copy', text: L.copy, onclick: async function () { if (await copyText(teamText(it))) toast(t('copied')); } }),
+        it.passed_at ? null : h('button', { type: 'button', class: 'btn small ghost', 'data-test': 'social-pass', disabled: st.busy, text: L.pass, onclick: function () { save(it, { status: 'passed' }); } })));
+      if (st.ferr && !st.form && st.last === it.key) el.append(h('div', { class: 'err-box small', role: 'alert', text: st.ferr }));
       return el;
     }
-    /** The owner's page: every brand, open cases first (the server's order), the handled ones folded. */
+    /** The alert on top of every screen, for the one who handles them (the owner only has the link and its count). */
+    function banner() {
+      const n = count();
+      if (!S.me.social || S.me.is_owner || !n || S.view === 'social') return null;
+      return h('div', { class: 'banner danger', role: 'alert', 'data-test': 'social-banner', 'data-n': String(n) },
+        h('span', { text: n === 1 ? L.banner_one : s('banner', { n: n }) }), ' ', h('a', { class: 'btn small', href: '#/social', 'data-test': 'social-go', text: L.go }));
+    }
+    /** The page: every brand, open cases first (the server's order), the handled ones folded. */
     function paint() {
       const p = $('social-pane'), live = st.items.filter(function (x) { return x.status === 'open'; }), old = st.items.filter(function (x) { return x.status !== 'open'; });
       const was = p.querySelector('details'), open = !!(was && was.open);
       clear(p);
-      p.append(h('h2', { text: '🔒 ' + L.title + (live.length ? ' (' + live.length + ')' : '') }), h('p', { class: 'small soc-rule', text: L.rule }));
+      p.append(h('h2', { text: '🏥 ' + L.title + (live.length ? ' (' + live.length + ')' : '') }), h('p', { class: 'small soc-rule', text: S.me.is_owner ? L.rule_owner : L.rule }));
       if (st.err) p.append(h('div', { class: 'err-box small', 'data-test': 'social-err', text: s('load', { m: st.err }) }));
       else if (!live.length) p.append(h('p', { class: 'muted', 'data-test': 'social-empty', text: L.empty }));
       live.forEach(function (x) { p.append(card(x)); });
       if (old.length) { const o = h('details', { class: 'old-section', 'data-test': 'social-done', open: open }, h('summary', { text: L.done + ' (' + old.length + ')' })); old.forEach(function (x) { o.append(card(x)); }); p.append(o); }
     }
-    return { count: count, show: function () { $('social-pane').hidden = false; paint(); load(); },
+    return { count: count, banner: banner, show: function () { $('social-pane').hidden = false; paint(); load(); },
       start: function () { load(); setInterval(function () { if (!document.hidden) load(); }, 120000); } };
   })();
 
@@ -11197,7 +11227,7 @@
     }
     S.me = r;
     Outbox.boot();                                     // sends that were in flight when the page closed: ask, never resend
-    if (S.me.is_owner) Social.start();                 // exceptional Facebook / Instagram comments: the owner only (2026-12-22)
+    if (S.me.social) Social.start();                   // exceptional Facebook / Instagram comments: the handler and the owner (2026-12-28)
     if (canWork()) Snooze.load();                      // his snoozed tickets (server-side: the same on every device); the read-only viewer has none
     window.addEventListener('hashchange', route);
     route();

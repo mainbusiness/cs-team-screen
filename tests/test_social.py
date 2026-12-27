@@ -1,4 +1,4 @@
-"""Exceptional Facebook / Instagram comments (2026-12-22, social.py): the owner account only (the team gets 403 and no trace on screen), the machine token,
+"""Exceptional Facebook / Instagram comments (2026-12-22, social.py): the handler and the owner only (the agents get 403 and no trace on screen), the machine token,
 a second push never erases what a person wrote, a new comment opens it again. Plus the real screen. All people here are invented."""
 import json
 import os
@@ -43,10 +43,12 @@ def test_machine_door(app):
     assert push(app, [item()], "").status_code == 401
     assert push(app, [item()], sysreq.mint_token(TOKEN_SECRET)).status_code == 401, "the sysreq token does not open this door"
     assert push(app, [item(), item(key="bad")]).status_code == 400, "all or nothing"
-    assert push(app, [item()]).get_json() == {"ok": True, "stored": 1}
+    r = push(app, [item()]).get_json()
+    assert (r["ok"], r["stored"], r["open"][K]["passed"]) == (True, 1, False) and abs(r["open"][K]["since"] - time.time()) < 60
 
 
-def test_only_the_owner_account_sees_them(app, pw_hash):
+def test_only_the_handler_and_the_owner_see_them(app, pw_hash, monkeypatch):
+    monkeypatch.setenv("SOCIAL_HANDLERS", "handler")
     push(app, [item(), item(key="b" * 24, brand="celesta")])
     every = ["rozela", "celesta"]
     for name, roles in (("ag", ["agent"]), ("boss", ["admin", "user-manager"]), ("um", ["user-manager"]), ("vw", ["viewer"]), ("claude-admin", ["admin"]), ("agent-one", ["agent"])):
@@ -54,11 +56,44 @@ def test_only_the_owner_account_sees_them(app, pw_hash):
         r = c.get("/api/social")
         assert r.status_code == 403 and "items" not in r.get_json(), name
         assert c.post("/api/social/" + K, json={"status": "done", "outcome": "contacted"}, headers={"X-CSRF-Token": tok}).status_code == 403, name
-        assert c.get("/api/me").get_json()["is_owner"] is False
+        me = c.get("/api/me").get_json()
+        assert me["is_owner"] is False and me["social"] is False
     assert client_for(app).get("/api/social").status_code == 401
     c, _ = logged_in(app, pw_hash, "guy", ["admin"], ["rozela"])
     assert c.get("/api/me").get_json()["is_owner"] is True
     assert {x["brand"] for x in c.get("/api/social").get_json()["items"]} == {"rozela", "celesta"}, "every brand, also one he does not work on"
+    c, tok = logged_in(app, pw_hash, "handler", ["admin", "user-manager"], ["rozela"])
+    me = c.get("/api/me").get_json()
+    assert me["social"] is True and me["is_owner"] is False, "a handler is not an owner"
+    assert len(c.get("/api/social").get_json()["items"]) == 2
+    monkeypatch.setenv("SOCIAL_HANDLERS", "")
+    assert c.get("/api/social").status_code == 403, "taken off the list = out at once"
+
+
+def test_passed_to_the_team_stays_open_and_the_clock_runs(app, pw_hash, monkeypatch):
+    monkeypatch.setenv("SOCIAL_HANDLERS", "handler")
+    since = push(app, [item()]).get_json()["open"][K]["since"]
+    c, tok = logged_in(app, pw_hash, "handler", ["admin"], ["rozela"])
+
+    def decide(**b):
+        return c.post("/api/social/" + K, json=b, headers={"X-CSRF-Token": tok}).get_json()
+    x = decide(status="passed")["item"]
+    assert x["status"] == "open" and x["passed_at"] and x["passed_by"]
+    assert push(app, [item()]).get_json()["open"][K] == {"since": since, "passed": True}
+    assert decide(status="done", outcome="forwarded")["error"] == "social_bad_note", "passing it on does not close it"
+    assert decide(status="done", outcome="refunded")["item"]["status"] == "done"
+    assert push(app, [item()]).get_json()["open"] == {}
+    assert decide(status="passed")["item"]["status"] == "done"
+    x = decide(status="open")["item"]
+    again = push(app, [item()]).get_json()["open"][K]
+    assert x["status"] == "open" and not x["passed_at"] and again["since"] > since and not again["passed"]
+
+
+def test_a_case_from_before_gets_its_clock_now():
+    old = {"status": "open", "outcome": "", "note": "", "by": "", "done_at": 0, "created": 5, "data": {"comments": [1]}}
+    assert social.merge(old, {"comments": [1]}, 100)["since"] == 100
+    assert social.merge(dict(old, since=50), {"comments": [1, 2]}, 100)["since"] == 50, "one more comment does not restart it"
+    assert "since" not in social.merge(dict(old, status="done"), {"comments": [1]}, 100)
 
 
 def test_done_survives_the_next_push(app, pw_hash):
@@ -69,7 +104,7 @@ def test_done_survives_the_next_push(app, pw_hash):
         return c.post("/api/social/" + K, json=b, headers={"X-CSRF-Token": tok})
     assert decide(status="done", note="x").get_json()["error"] == "social_bad_note", "an outcome is needed"
     assert c.post("/api/social/" + K, json={"status": "open"}).status_code == 403, "CSRF"
-    assert decide(status="done", outcome="forwarded").get_json()["item"]["status"] == "done", "the note is optional"
+    assert decide(status="done", outcome="refunded").get_json()["item"]["status"] == "done", "the note is optional"
     assert decide(status="done", outcome="contacted", note="דיברנו איתו").get_json()["item"]["status"] == "done"
     push(app, [item(summary="נוסח חדש")])
     x = c.get("/api/social").get_json()["items"][0]
@@ -86,10 +121,11 @@ def test_only_facebook_and_instagram_links():
 
 @pytest.mark.parametrize("width", [390, 1280])
 def test_screen(tmp_path, width):
-    base, pwd, proc = browser_server.start(extra_env={"SOCIAL_PATH": str(tmp_path / "s.json")}, users=(
-        ("guy", ["admin", "user-manager"], ["rozela", "celesta"], "he"), ("agent1", ["agent"], ["rozela", "celesta"], "he"), ("boss", ["admin", "user-manager"], ["rozela", "celesta"], "en")))
+    base, pwd, proc = browser_server.start(extra_env={"SOCIAL_PATH": str(tmp_path / "s.json"), "SOCIAL_HANDLERS": "handler"}, users=(
+        ("guy", ["admin", "user-manager"], ["rozela", "celesta"], "he"), ("agent1", ["agent"], ["rozela", "celesta"], "he"), ("boss", ["admin", "user-manager"], ["rozela", "celesta"], "en"),
+        ("handler", ["admin", "user-manager"], ["rozela", "celesta"], "he")))
     try:
-        items = [item(), item(key="c" * 24, brand="velora", severe=False, match={"how": "none"})]
+        items = [item(), item(key="c" * 24, brand="unknown", severe=False, match={"how": "none"})]
         rq = urllib.request.Request(base + "/hq/social", data=json.dumps({"items": items}).encode(), headers={"Content-Type": "application/json", "X-HQ-Token": mtok("k" * 48)})
         assert json.load(urllib.request.urlopen(rq))["stored"] == 2
         with pw.sync_playwright() as p:
@@ -107,14 +143,30 @@ def test_screen(tmp_path, width):
                 pg.goto(base + "/cs#/b/rozela/ready")
                 pg.wait_for_selector("#list-pane a.row")
                 return pg
-            for name in ("agent1", "boss"):                       # the team: nothing on the list, no link, no page, not even a request
+            for name in ("agent1", "boss"):                       # the agents and other managers: nothing on the list, no link, no page, not even a request
                 pg = enter(name)
                 pg.evaluate("location.hash = '#/social'")
                 pg.wait_for_function("location.hash.indexOf('#/b/') === 0")
                 pg.wait_for_selector("#list-pane a.row")
-                assert pg.query_selector("[data-test=social-link], [data-test=social-card]") is None
+                assert pg.query_selector("[data-test=social-link], [data-test=social-card], [data-test=social-banner]") is None
                 assert "אושפזתי" not in pg.content() and not pg.asked and not pg.errors, (name, pg.asked, pg.errors)
+            pg = enter("handler")                                 # the alert is on top of her ticket list
+            pg.wait_for_selector("[data-test=social-banner][data-n='2']")
+            if SHOTS:
+                pg.screenshot(path="%s/banner_%d.png" % (SHOTS, width))
+            pg.click("[data-test=social-go]")
+            card = "#social-pane [data-key='%s'] " % K
+            pg.wait_for_selector(card + "[data-test=social-pass]")
+            assert not pg.is_visible("[data-test=social-banner]") and not {"undefined", "null"} & set(pg.inner_text("#social-pane").split())
+            assert "מותג לא ידוע" in pg.inner_text("#social-pane") and "החזר כספי מלא" in pg.inner_text(".soc-rule")
+            pg.click(card + "[data-test=social-pass]")
+            pg.wait_for_selector(card + "[data-test=social-passed]")
+            assert pg.query_selector(card + "[data-test=social-pass]") is None and pg.is_visible(card + "[data-test=social-handle]")
+            assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and not pg.errors, pg.errors
+            if SHOTS:
+                pg.screenshot(path="%s/handler_%d.png" % (SHOTS, width))
             pg = enter("guy")
+            assert pg.query_selector("[data-test=social-banner]") is None, "the owner has only the link"
             assert pg.query_selector("#list-pane [data-test=social-card]") is None, "not on the ticket list, not even his"
             pg.wait_for_function("document.querySelector('[data-test=social-link]').textContent.indexOf('2') > 0")
             pg.click("[data-test=social-link]")
@@ -127,7 +179,7 @@ def test_screen(tmp_path, width):
             assert pg.get_attribute(card + "[data-test=social-ticket]", "href") == "#/b/rozela/t/w1test"
             pg.click(card + "[data-test=social-handle]")
             assert pg.is_disabled(card + "[data-test=social-save]")
-            pg.select_option(card + "[data-test=social-outcome]", "forwarded")
+            pg.select_option(card + "[data-test=social-outcome]", "refunded")
             pg.click(card + "[data-test=social-save]")
             pg.wait_for_selector("[data-test=social-done] [data-key='%s']" % K, state="attached")
             pg.reload()

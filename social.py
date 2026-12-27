@@ -1,16 +1,19 @@
-"""social.py — exceptional Facebook / Instagram comments on our ads: a private page of the OWNER account (Owner, 2026-12-22).
+"""social.py — exceptional Facebook / Instagram comments on our ads: the service manager handles them (Owner, 2026-12-28).
 
-The team never sees them ("it scares the service people, and it is not even a customer's request"): every route below answers 403 to
-anyone but the owner account (owners.py), managers and ops accounts included. A severe case is also emailed to the owner by the Mini.
+Only the HANDLER (env SOCIAL_HANDLERS, usernames) and the owner account (owners.py) see them. The agents never do ("it scares the service
+people", 2026-12-22): every browser route answers 403 to anyone else, other managers and ops accounts included. The handler refunds, makes the
+customer happy, or passes the case to the team; it stays open until someone says what was done. The Mini emails the owner only about a severe
+case that is still open after a few days (`open[key].since` in the answer to /hq/social).
 
 The Mini (CS_Engine/social_alerts) finds them: health = someone was hurt after taking the product, legal = a formal step against us. This keeps
 them OPEN until the owner says what was done. Nothing here answers, hides or deletes a comment, or writes to a customer.
 
-  Browser (the owner account only, every brand; CSRF by app.py):
+  Browser (the handler and the owner only, every brand; CSRF by app.py):
     GET  /api/social                                -> {ok, items: open first (severe, then newest) + the last closed ones}
-    POST /api/social/<key> {status, outcome, note}  -> {ok, item}      done needs an outcome, the note is optional; open = bring back
+    POST /api/social/<key> {status, outcome, note}  -> {ok, item}      done needs an outcome, the note is optional; open = bring back;
+                                                                            passed = given to the team, still open
   Machine (the Mini; HMAC token in X-HQ-Token, audience cs-social):
-    POST /hq/social {items: [...]}                  -> {ok, stored}    upsert by key; a new comment on a closed alert opens it again
+    POST /hq/social {items: [...]}                  -> {ok, stored, open: {key: {since, passed}}}    upsert by key; a new comment on a closed alert opens it again
 """
 import fcntl
 import json
@@ -29,8 +32,13 @@ HQ_USER, HQ_AUD = "hq-social", "cs-social"
 MACHINE_PATH_RE = re.compile(r"^/hq/social$")
 KEY_RE = re.compile(r"^[0-9a-f]{24}$")
 BRAND_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,29}$")
-OUTCOMES = ("forwarded", "contacted", "not_found", "not_relevant")
+OUTCOMES = ("refunded", "contacted", "not_found", "not_relevant")      # "forwarded" exists only on records closed before 2026-12-28
 NOTE_MAX, ITEMS_MAX, DONE_SHOWN = 1000, 500, 20
+
+
+def can_see(name):
+    """The owner account, or a handler named in SOCIAL_HANDLERS (comma list; empty = the owner only)."""
+    return owners.is_hidden(name) or owners._n(name) in owners._parse(os.environ.get("SOCIAL_HANDLERS", ""))
 
 
 def _s(v, n):
@@ -61,11 +69,17 @@ def clean(it):
                                         "orders": rows("orders", (("name", 20), ("ordered", 20), ("customer", 80)))}}
 
 
+def reopened(rec, now):
+    return dict(rec, status="open", since=now, passed_at=0, passed_by="")
+
+
 def merge(old, data, now):
     """The stored record after the Mini sent `data`. What people wrote is never touched; more comments than before open it again."""
     rec = dict(old) if old else {"status": "open", "outcome": "", "note": "", "by": "", "done_at": 0, "created": now}
     if old and old["status"] == "done" and len(data["comments"]) > len(old["data"]["comments"]):
-        rec["status"] = "open"
+        rec = reopened(rec, now)
+    if rec["status"] == "open" and not rec.get("since"):      # new, or open since before 2026-12-28: the handler's clock starts now
+        rec["since"] = now
     rec["data"] = data
     return rec
 
@@ -128,23 +142,24 @@ def register(app, d):
     """d: api_user, json_error, ui_lang, store (users: names + audit), social, token_secret (callable)."""
     alerts, users = d["social"], d["store"]
 
-    def owner():
+    def viewer():
         u, err = d["api_user"]()
         if err:
             return None, err
-        if not owners.is_hidden(u["username"]):
+        if not can_see(u["username"]):
             return None, d["json_error"]("forbidden_role", 403, d["ui_lang"](u))
         return u, None
 
     def public(rec, names):
-        return dict(rec["data"], status=rec["status"], outcome=rec["outcome"], note=rec["note"], by=names.get(rec["by"], rec["by"]), done_at=rec["done_at"])
+        return dict(rec["data"], status=rec["status"], outcome=rec["outcome"], note=rec["note"], by=names.get(rec["by"], rec["by"]), done_at=rec["done_at"],
+                    passed_at=rec.get("passed_at") or 0, passed_by=names.get(rec.get("passed_by"), rec.get("passed_by") or ""))
 
     def names():
         return {u["username"]: u.get("display_name") or u["username"] for u in users.all()}
 
     @app.get("/api/social")
     def social_list():
-        u, err = owner()
+        u, err = viewer()
         if err:
             return err
         nm = names()
@@ -160,11 +175,11 @@ def register(app, d):
 
     @app.post("/api/social/<key>")
     def social_decide(key):
-        u, err = owner()
+        u, err = viewer()
         if err:
             return err
         lang, b = d["ui_lang"](u), request.get_json(silent=True)
-        if not isinstance(b, dict) or not KEY_RE.match(key) or b.get("status") not in ("open", "done"):
+        if not isinstance(b, dict) or not KEY_RE.match(key) or b.get("status") not in ("open", "done", "passed"):
             return d["json_error"]("bad_request", 400, lang)
         cur = alerts.all().get(key)
         if not cur:
@@ -175,7 +190,9 @@ def register(app, d):
 
         def put(old):
             if b["status"] == "open":
-                return dict(old, status="open")
+                return old if old["status"] == "open" else reopened(old, time.time())
+            if b["status"] == "passed":                       # the case stays open and its clock keeps running
+                return dict(old, passed_at=time.time(), passed_by=u["username"]) if old["status"] == "open" else None
             return dict(old, status="done", outcome=outcome, note=note, by=u["username"], done_at=time.time())
         rec = alerts.mutate(key, put)
         users.audit(u["username"], "social_" + b["status"], key, {"brand": rec["data"]["brand"], "outcome": rec["outcome"], "chars": len(note)})
@@ -196,6 +213,8 @@ def register(app, d):
             return jsonify({"ok": False, "error": "bad_item"}), 400
         have = alerts.all()
         for x in data:
-            if (have.get(x["key"]) or {}).get("data") != x:
-                alerts.mutate(x["key"], lambda old, x=x: merge(old, x, time.time()))
-        return jsonify({"ok": True, "stored": len(data)})
+            rec = have.get(x["key"]) or {}
+            if rec.get("data") != x or (rec["status"] == "open" and not rec.get("since")):
+                have[x["key"]] = alerts.mutate(x["key"], lambda old, x=x: merge(old, x, time.time()))
+        live = {x["key"]: have[x["key"]] for x in data if have[x["key"]]["status"] == "open"}
+        return jsonify({"ok": True, "stored": len(data), "open": {k: {"since": r["since"], "passed": bool(r.get("passed_at"))} for k, r in live.items()}})
