@@ -176,6 +176,8 @@
       rsig_renewal_not_ordered: '״לא הזמנתי״ על חיוב חוזר', rsig_refuses_parcel: 'מסרב לקבל / להחזיר חבילה',
       disp_banner: '⚠️ הלקוח הזכיר הכחשת עסקה / חברת אשראי — יש 72 שעות לזכות, לבטל מנוי או לטפל בלקוח. נשאר: {left} (עד {until})',
       disp_over: '⚠️ הלקוח הזכיר הכחשת עסקה / חברת אשראי — עבר הזמן — לטפל מיד (72 השעות נגמרו ב-{until})',
+      tab_shopify: '🛍️ תלונות לשופיפיי', empty_shopify: 'אין לקוחות שהתלוננו לשופיפיי', shc_row: 'הלקוח התלונן לשופיפיי', shc_done: 'טופלו',
+      shc_banner: 'הלקוח התלונן עלינו לשופיפיי ב-{when}. לטפל בו ראשון, לפתור את הבעיה עד הסוף ולוודא שהוא מרוצה. התשובה נשלחת ישירות אליו.',
       disp_hours: '{n} שעות', disp_lt1: 'פחות משעה', disp_filter: '⚠️ הכחשות עסקה', disp_filter_on: 'להציג רק פניות שהוזכרה בהן הכחשת עסקה', disp_filter_off: 'לחזור לכל הפניות', disp_empty: 'אין פניות פתוחות שהוזכרה בהן הכחשת עסקה או חברת האשראי',
       afs_title: 'ההודעה ל{name} נשלחה. נשאר לטפל:', afs_open: 'פתח את הפנייה', afs_done: 'טיפלתי', afs_chip: 'נשאר לטפל', afs_cancelled: 'המנוי של {name} בוטל אוטומטית',
       afs_sub_no_email: 'המנוי לא בוטל: לא מזוהה מייל של הזמנה ללקוח, אז אי אפשר למצוא את המנוי. לבקש מהלקוח מספר הזמנה או מייל, לקשר בפאנל ההזמנות ולבטל.',
@@ -549,6 +551,8 @@
       rsig_renewal_not_ordered: '"did not order" a renewal charge', rsig_refuses_parcel: 'refuses the parcel / the return',
       disp_banner: '⚠️ The customer mentioned a chargeback / the credit card company — 72 hours to refund, cancel the subscription or handle the customer. Left: {left} (until {until})',
       disp_over: '⚠️ The customer mentioned a chargeback / the credit card company — time is up — handle now (the 72 hours ended {until})',
+      tab_shopify: '🛍️ Shopify complaints', empty_shopify: 'No customer complained to Shopify', shc_row: 'The customer complained to Shopify', shc_done: 'Handled',
+      shc_banner: 'The customer complained about us to Shopify on {when}. Handle this one first, solve the problem completely and make sure they are happy. Your reply goes straight to the customer.',
       disp_hours: '{n} hours', disp_lt1: 'under an hour', disp_filter: '⚠️ Chargeback', disp_filter_on: 'Show only tickets that mention a chargeback', disp_filter_off: 'Back to all tickets', disp_empty: 'No open ticket mentions a chargeback or the credit card company',
       afs_title: 'Your message to {name} was sent. Still to do:', afs_open: 'Open the ticket', afs_done: 'Done', afs_chip: 'Still to do', afs_cancelled: "{name}'s subscription was cancelled automatically",
       afs_sub_no_email: 'The subscription was NOT cancelled: the customer has no known order email, so the subscription cannot be found. Ask for the order number or email, link it in the orders panel, then cancel.',
@@ -1346,7 +1350,7 @@
   const OPEN = ['ready', 'action', 'health', 'delay'];
   // 'auto' (the separate automatic-cancellations queue) is gone (Owner, 2026-11-11): the system cancels by itself and the
   // tickets live in the regular lists (queued / failed -> open list, done -> sent + handled today, with the auto chips).
-  const TABS = ['ready', 'action', 'failed', 'wa24', 'autoreply', 'health', 'delay', 'bot', 'sent', 'today', 'search'];
+  const TABS = ['ready', 'shopify', 'action', 'failed', 'wa24', 'autoreply', 'health', 'delay', 'bot', 'sent', 'today', 'search'];
   // Owner, 2026-10-07: new / needs decision / health / delay are ONE list ("ready" = every open ticket); what a ticket is shows as a label on its
   // row, never as a filter that hides tickets. Their old links still open the one list.
   const MERGED = ['action', 'health', 'delay'];
@@ -1657,6 +1661,7 @@
     const seen = function (x) { return !Snooze.hides(S.brand, x); };
     if (id === 'failed') return (b.tickets || []).filter(function (x) { return waFailActionable(x) && seen(x); }).length;
     if (id === 'wa24') return (b.tickets || []).filter(function (x) { return waWinClosed(x) && seen(x); }).length;
+    if (id === 'shopify') return (b.tickets || []).filter(function (x) { return !!shcAt(x); }).length;   // snoozed ones count too: a complaint is never out of sight
     if (id === 'ready') return (b.tickets || []).filter(function (x) { return OPEN.indexOf(x.status) >= 0 && seen(x); }).length;
     const rows = (b.tickets || []).filter(function (x) { return x.status === id && (OPEN.indexOf(id) < 0 || seen(x)); }).length;
     if (OPEN.indexOf(id) >= 0) return rows;               // apiBoot carries EVERY open ticket: the rows are the truth
@@ -1678,7 +1683,7 @@
       const n = tabCount(id, b);
       if (id === 'failed' && !n && S.tab !== 'failed') return;      // shown only while something failed
       if (id === 'wa24' && !n && S.tab !== 'wa24') return;          // shown only while a chat is past its 24 hours
-      const a = h('a', { class: 'tab ' + id, href: listHash(id), role: 'tab', 'aria-selected': (S.view !== 'ticket' || window.innerWidth >= 1000) && S.tab === id ? 'true' : 'false' },
+      const a = h('a', { class: 'tab ' + id + (id === 'shopify' && n ? ' hot' : ''), href: listHash(id), role: 'tab', 'aria-selected': (S.view !== 'ticket' || window.innerWidth >= 1000) && S.tab === id ? 'true' : 'false' },
         t('tab_' + id), n !== '' ? h('span', { class: 'n', text: String(n) }) : null);
       el.append(a);
     });
@@ -1825,6 +1830,12 @@
     if (!x || OPEN.indexOf(x.status) < 0) return 0;
     return ms(x.dispute_at) || 0;   // list rows carry it; the ticket view passes its list row (renderTicket)
   }
+  // Owner, 2026-12-28: the customer complained about us to SHOPIFY (engine field shopify_complaint, engine/ShopifyComplaint.gs): a tab of their own in every
+  // brand, a mark on the row, a banner on the ticket, and the top of the open list. Open tickets only; the handled ones stay in the tab, folded.
+  function shcAt(x) { return x && OPEN.indexOf(x.status) >= 0 ? ms(x.shopify_complaint) || 0 : 0; }
+  function shcBanner(x) {
+    return shcAt(x) ? h('div', { class: 'shc-banner', role: 'alert', dir: 'auto', 'data-test': 'shc-banner', text: t('shc_banner', { when: dispUntil(shcAt(x)).split(',')[0] }) }) : null;
+  }
   function dispEnd(x) { const a = dispAt(x); return a ? a + DISP_MS : 0; }
   // Owner, 2026-12-14: "אמריקן אקספרס פלוס אנשים שהם מאיימים בהכחשה או לפנות לבנק יהיו למעלה ... אחרי זה ... המילים הכי גדולות שאנשים עושים לפני שהם מכחישים".
   // Amex = the engine's `amex` field (paid with American Express: no dispute alerts) or the 🔴 marker; the risk words = the engine's `risk_sig` (tier A of the
@@ -1836,6 +1847,7 @@
     return String((x && x.risk_sig) || '').split(',').filter(function (k) { return RSIG.indexOf(k) >= 0; }).map(function (k) { return t('rsig_' + k); }).join(' · ');
   }
   function disputePrio(x) {
+    if (shcAt(x)) return -1;
     const amex = isAmex(x), disp = !!dispAt(x), words = hasRiskWords(x);
     if (amex && (disp || words)) return 0;
     if (disp) return 1;
@@ -1894,6 +1906,10 @@
     if (tab === 'failed') return sortRows((b.tickets || []).filter(waFailActionable), 'action');
     if (tab === 'wa24') return sortRows((b.tickets || []).filter(waWinClosed), 'action');
     if (tab === 'search') return S.search.res;
+    if (tab === 'shopify') {
+      const all = (b.tickets || []).filter(function (x) { return !!x.shopify_complaint; });
+      return sortRows(all.filter(shcAt), 'ready').concat(sortRows(all.filter(function (x) { return !shcAt(x); }), 'sent'));
+    }
     if (tab === 'sent') return sortRows((b.tickets || []).filter(function (x) { return x.status === 'sent' || x.status === 'wa_queued'; }), 'sent');
     if (tab === 'autoreply') { const a = S.ar[S.brand]; return a ? (a.items || []) : null; }
     if (tab === 'auto') { const a = S.auto[S.brand]; return a ? (a.items || []) : null; }
@@ -1934,6 +1950,7 @@
     if (ob && (ob.state !== 'ok' || Date.now() - ob.at < 15 * 60000)) chips.unshift(h('span', { class: 'chip ' + Outbox.cls(ob), text: Outbox.label(ob), 'data-test': 'row-outbox', 'data-state': ob.state }));
     if (x.archived) chips.push(h('span', { class: 'chip', text: t('archived') }));
     const inner = [
+      x.shopify_complaint ? h('div', { class: 'shc-row' + (open ? '' : ' done'), 'data-test': 'shc-row', text: '🛍️ ' + t('shc_row') }) : null,
       dispEl(x, 'disp-row', 'disp-row'),
       h('div', { class: 'l1' }, h('span', { class: 'name', dir: 'auto', text: x.name || x.email || x.phone || t('no_name') }),
         h('span', { class: 'age' + (old ? ' old' : '') }, age)),
@@ -2026,7 +2043,7 @@
     const b = boot();
     lp.append(h('div', { class: 'list-meta' }, h('span', { text: brandName(S.brand) + ' · ' + t('tab_' + S.tab) }),
       h('span', { text: t('updated', { when: ago(b.serverTime) }) })));
-    if ((b.tickets || []).some(isWA)) {
+    if (S.tab !== 'shopify' && (b.tickets || []).some(isWA)) {
       const seg = h('div', { class: 'chan-filter', role: 'group', 'data-test': 'chan-filter' });
       [['all', t('chan_all'), null], ['email', t('ch_email'), 'mail'], ['whatsapp', t('ch_whatsapp'), 'wa']].forEach(function (c) {
         const on = (S.chan || 'all') === c[0];
@@ -2050,9 +2067,19 @@
     // Owner, 2026-10-18: a template / a send that stays on the ticket takes it out of the tab while he is still on it, and the next
     // re-renders no longer hold it. The last list that DID hold the open ticket is kept for goNext, however many re-renders follow.
     if (S.ticketId && shown.ids.indexOf(S.ticketId) >= 0) S.listOfOpen = { id: S.ticketId, brand: shown.brand, tab: shown.tab, ids: shown.ids };
-    const fresh = work ? rows.filter(function (x) { return !isOld(x) || !!dispAt(x); }) : rows;   // a dispute ticket is never folded away (CS request #6)
-    const old = work ? rows.filter(function (x) { return isOld(x) && !dispAt(x); }) : [];
+    const fresh = work ? rows.filter(function (x) { return !isOld(x) || !!dispAt(x) || !!shcAt(x); }) : (S.tab === 'shopify' ? rows.filter(shcAt) : rows);   // a dispute ticket is never folded away (CS request #6)
+    const old = work ? rows.filter(function (x) { return isOld(x) && !dispAt(x) && !shcAt(x); }) : [];
     fresh.forEach(function (x) { lp.append(rowEl(x)); });
+    if (S.tab === 'shopify') {
+      const done = rows.filter(function (x) { return !shcAt(x); });
+      if (!fresh.length) lp.append(h('div', { class: 'empty', 'data-test': 'shc-empty' }, h('b', { text: t('empty_shopify') })));
+      if (done.length) {
+        const dd = h('details', { class: 'old-section', open: !!S.shcOpen, 'data-test': 'shc-done' }, h('summary', null, t('shc_done'), h('span', { class: 'n', text: String(done.length) })));
+        dd.addEventListener('toggle', function () { S.shcOpen = dd.open; });
+        done.forEach(function (x) { dd.append(rowEl(x)); });
+        lp.append(dd);
+      }
+    }
     if (old.length) {
       S.oldOpen = S.oldOpen || {};
       const det = h('details', { class: 'old-section', open: !!S.oldOpen[S.brand + '|' + S.tab], 'data-test': 'old-section' },
@@ -2268,7 +2295,7 @@
    *  next 3 copied into this page's memory a moment later (cache only — never an engine call from here). */
   function prefetchNext(brand, id) {
     if (!canWork() || brand !== S.brand) return;
-    const tab = ['ready', 'action', 'failed', 'wa24', 'health', 'delay', 'bot'].indexOf(S.tab) >= 0 ? S.tab : null;
+    const tab = ['ready', 'shopify', 'action', 'failed', 'wa24', 'health', 'delay', 'bot'].indexOf(S.tab) >= 0 ? S.tab : null;
     if (!tab) return;
     const rows = (rowsFor(tab) || []).filter(function (x) { return !isOld(x) && !Outbox.hidesRow(brand, x.id, x); });
     const pos = rows.map(function (x) { return x.id; }).indexOf(id);
@@ -2504,6 +2531,9 @@
         h('span', { id: 'tk-subject', dir: 'auto', text: x.subject }),
         h('span', { id: 'tk-subject-warning', class: 'chip bad', hidden: !enMode(x), role: 'status', text: 'Subject not translated yet — original shown' })) : null,
       x.summary ? h('p', { class: 'summary-line', id: 'tk-summary', dir: 'auto', text: x.summary }) : null);
+    const shcRow = ((boot() || {}).tickets || []).filter(function (y) { return y.id === x.id; })[0];
+    const shcB = shcBanner(Object.assign({}, x, { shopify_complaint: x.shopify_complaint || (shcRow && shcRow.shopify_complaint) }));
+    if (shcB) tp.append(shcB);
     const bt = boot(), lrow = !x.dispute_at && bt ? (bt.tickets || []).filter(function (y) { return y.id === x.id; })[0] : null;   // the engine serves dispute_at on the list row only
     const disp = dispEl(lrow ? Object.assign({}, x, { dispute_at: lrow.dispute_at }) : x, 'disp-banner', 'disp-banner');   // CS request #6: at the top of the ticket
     if (disp) tp.append(disp);
@@ -6139,7 +6169,7 @@
   /** After a hand-off: the next ticket of the current tab (or the list), within a frame. */
   function goNext(brand, fromId) {
     if (brand !== S.brand) return;
-    const tab = ['ready', 'action', 'failed', 'wa24', 'health', 'delay', 'bot'].indexOf(S.tab) >= 0 ? S.tab : null;
+    const tab = ['ready', 'shopify', 'action', 'failed', 'wa24', 'health', 'delay', 'bot'].indexOf(S.tab) >= 0 ? S.tab : null;
     // Owner, 2026-10-15 ("like Dondy"): the ticket directly ABOVE in the list he is looking at (tab, channel filter, order, the 30+ day section too),
     // so the old ones at the bottom are answered one after another. Before: the next one BELOW among the fresh ones only — from the 30+ day
     // section that was "the first of the list", the top. The place is the one at the click: this ticket is kept in the order although it is
@@ -6149,7 +6179,7 @@
       [S.listShown, S.listShownPrev, S.listOfOpen].some(function (o) { if (o && o.brand === brand && o.tab === tab && o.ids.indexOf(fromId) >= 0) { ids = o.ids; return true; } return false; });
     }
     const avail = {};
-    (tab ? shownRows(tab) || [] : []).forEach(function (x) { if (x.id !== fromId && !Outbox.blocks(brand, x.id)) avail[x.id] = true; });
+    (tab ? shownRows(tab) || [] : []).forEach(function (x) { if (tab === 'shopify' && !shcAt(x)) return; if (x.id !== fromId && !Outbox.blocks(brand, x.id)) avail[x.id] = true; });
     const i = ids.indexOf(fromId);
     let next = null;
     for (let j = i - 1; i >= 0 && j >= 0 && !next; j--) if (avail[ids[j]]) next = ids[j];

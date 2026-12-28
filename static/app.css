@@ -1244,3 +1244,10 @@ html[dir=ltr] .sla-card > summary .l::after { content: ' \25B8'; }
 .soc-t { display: flex; gap: 6px; align-items: flex-start; padding: 6px 0; }
 .soc-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .soc-form select, .soc-form textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; margin: 4px 0; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+
+/* Owner, 2026-12-28: customers who complained to Shopify: their own tab, the mark on the row, the banner on the ticket */
+.tab.shopify.hot { border-color: #6d28d9; color: #6d28d9; font-weight: 700; }
+.tab.shopify.hot .n { background: #6d28d9; color: #fff; }
+.row .shc-row { background: #6d28d9; color: #fff; font-weight: 700; font-size: 12.5px; line-height: 1.35; border-radius: 6px; padding: 4px 8px; margin: 0 0 6px; }
+.row .shc-row.done { background: transparent; color: var(--muted); padding: 0; font-weight: 400; }
+.shc-banner { background: #6d28d9; color: #fff; font-weight: 700; padding: 10px 14px; border-radius: 8px; margin: 0 0 10px; line-height: 1.45; }
