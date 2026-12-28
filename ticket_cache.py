@@ -999,6 +999,8 @@ class TicketCache:
             patch = {"draft_text": out["draft"]}                 # "תשובה אחרת" / undo: the engine's new draft (2026-10-14)
             if isinstance(out.get("recommendation"), str):
                 patch["recommendation"] = out["recommendation"]
+        elif ok and fn == "apiComplaintDone":                # the Shopify complaint ended / brought back (2026-12-28); the engine row follows
+            patch = {"shopify_case": "done" if args.get("done") is True else "open"}
         elif ok and fn in ("apiMarkHandled", "apiClose"):
             patch = {"status": "done", "handled_by": user["username"], "handled_at": now_iso}
         with self.lock:
@@ -1022,7 +1024,7 @@ class TicketCache:
 
 WRITE_FNS = ("apiSaveDraft", "apiSend", "apiMarkHandled", "apiClose", "apiNote", "apiKachingCancel", "apiSubCancel", "apiOrderEdit",
              "apiAutoCancelApprove", "apiAutoCancelReject", "apiAutoReplyReview", "apiWaTakeOver", "apiSendTemplate", "apiRedraftOne",
-             "apiMergeTickets")
+             "apiMergeTickets", "apiComplaintDone")
 # Who else has a ticket on screen (Owner, 2026-10-11: two agents answered the same ticket). Fed by every /watch tick (every 5 s while the ticket is
 # on screen) and every open; "editing" = the agent typed in it lately. In memory: one gunicorn worker (render.yaml). Names only, never text.
 PRESENCE_SEEN_S = 15.0

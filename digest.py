@@ -36,6 +36,7 @@ Routes:
   POST /api/digest/approve {day, by}    machine: the owner approved in chat (only after his explicit OK)
   POST /api/digest/build {day, force?}  machine: same as the admin route
   POST /api/digest/record {day}         machine, read-only: the day's record
+  POST /api/digest/complaints {partial?} machine, read-only: the open Shopify complaints of every brand as one message to Lihi (complaints.py, 2026-12-28)
 No customer phone number, email or internal id ever leaves in a message text; the card shows ids only to managers (to open the ticket).
 """
 import fcntl
@@ -51,6 +52,7 @@ from datetime import date, datetime, timedelta
 
 from flask import jsonify, request
 
+import complaints
 import dashboard
 import digest_gates as G
 import engine_proxy
@@ -58,7 +60,7 @@ import llm
 import owners
 import quality
 
-MACHINE_PATH_RE = re.compile(r"^/api/digest/(outbox|ack|approve|build|record)$")
+MACHINE_PATH_RE = re.compile(r"^/api/digest/(outbox|ack|approve|build|record|complaints)$")
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 REC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(-e)?$")     # a record: the day run ("2026-12-17") or that day's evening run ("2026-12-17-e")
 BASELINE_DAYS = 7              # the team median every agent is compared with (the owner 2026-12-18: "תסתכל ביחס לאחרים")
@@ -908,6 +910,13 @@ def register(app, d):
             return deny()
         day = rec_arg((request.get_json(silent=True) or {}).get("day")) or il_day(now())
         return no_store(jsonify({"ok": True, "day": day, "rec": ds.get(day)}))
+
+    @app.post("/api/digest/complaints")
+    def m_complaints():
+        if not machine_ok():
+            return deny()
+        body = request.get_json(silent=True) or {}
+        return no_store(jsonify(complaints.collect(builder.engine, sorted(d["engines"]), d["store"].all(), now(), body.get("partial") is True)))
 
     @app.post("/api/digest/build")
     def m_build():

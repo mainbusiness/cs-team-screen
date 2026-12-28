@@ -176,7 +176,8 @@
       rsig_renewal_not_ordered: '״לא הזמנתי״ על חיוב חוזר', rsig_refuses_parcel: 'מסרב לקבל / להחזיר חבילה',
       disp_banner: '⚠️ הלקוח הזכיר הכחשת עסקה / חברת אשראי — יש 72 שעות לזכות, לבטל מנוי או לטפל בלקוח. נשאר: {left} (עד {until})',
       disp_over: '⚠️ הלקוח הזכיר הכחשת עסקה / חברת אשראי — עבר הזמן — לטפל מיד (72 השעות נגמרו ב-{until})',
-      tab_shopify: '🛍️ תלונות לשופיפיי', empty_shopify: 'אין לקוחות שהתלוננו לשופיפיי', shc_row: 'הלקוח התלונן לשופיפיי', shc_done: 'טופלו',
+      tab_shopify: '🛍️ תלונות לשופיפיי', empty_shopify: 'אין לקוחות שהתלוננו לשופיפיי', shc_row: 'הלקוח התלונן לשופיפיי', shc_done: 'הטיפול הושלם',
+      shc_st_wait: 'מחכה לתשובה שלנו', shc_st_answered: 'ענינו, עוד לא נסגר', shc_lock: 'אי אפשר לסגור את הפנייה הזאת. היא נשארת כאן עד שמנהלת השירות מסמנת שהטיפול הושלם.', shc_end: '✓ הטיפול הושלם', shc_end_arm: 'ללחוץ שוב לאישור', shc_end_ok: 'הטיפול בתלונה הושלם', shc_back: 'לפתוח שוב את התלונה', shc_back_ok: 'התלונה נפתחה שוב', shc_was: 'הלקוח התלונן עלינו לשופיפיי. הטיפול בתלונה הושלם.',
       shc_banner: 'הלקוח התלונן עלינו לשופיפיי ב-{when}. לטפל בו ראשון, לפתור את הבעיה עד הסוף ולוודא שהוא מרוצה. התשובה נשלחת ישירות אליו.',
       disp_hours: '{n} שעות', disp_lt1: 'פחות משעה', disp_filter: '⚠️ הכחשות עסקה', disp_filter_on: 'להציג רק פניות שהוזכרה בהן הכחשת עסקה', disp_filter_off: 'לחזור לכל הפניות', disp_empty: 'אין פניות פתוחות שהוזכרה בהן הכחשת עסקה או חברת האשראי',
       afs_title: 'ההודעה ל{name} נשלחה. נשאר לטפל:', afs_open: 'פתח את הפנייה', afs_done: 'טיפלתי', afs_chip: 'נשאר לטפל', afs_cancelled: 'המנוי של {name} בוטל אוטומטית',
@@ -551,7 +552,8 @@
       rsig_renewal_not_ordered: '"did not order" a renewal charge', rsig_refuses_parcel: 'refuses the parcel / the return',
       disp_banner: '⚠️ The customer mentioned a chargeback / the credit card company — 72 hours to refund, cancel the subscription or handle the customer. Left: {left} (until {until})',
       disp_over: '⚠️ The customer mentioned a chargeback / the credit card company — time is up — handle now (the 72 hours ended {until})',
-      tab_shopify: '🛍️ Shopify complaints', empty_shopify: 'No customer complained to Shopify', shc_row: 'The customer complained to Shopify', shc_done: 'Handled',
+      tab_shopify: '🛍️ Shopify complaints', empty_shopify: 'No customer complained to Shopify', shc_row: 'The customer complained to Shopify', shc_done: 'Case finished',
+      shc_st_wait: 'Waiting for our reply', shc_st_answered: 'Answered, not finished yet', shc_lock: 'This ticket cannot be closed. It stays here until the service manager marks the case as done.', shc_end: '✓ Case done', shc_end_arm: 'Press again to confirm', shc_end_ok: 'The complaint is marked as done', shc_back: 'Open the complaint again', shc_back_ok: 'The complaint is open again', shc_was: 'This customer complained about us to Shopify. The case is finished.',
       shc_banner: 'The customer complained about us to Shopify on {when}. Handle this one first, solve the problem completely and make sure they are happy. Your reply goes straight to the customer.',
       disp_hours: '{n} hours', disp_lt1: 'under an hour', disp_filter: '⚠️ Chargeback', disp_filter_on: 'Show only tickets that mention a chargeback', disp_filter_off: 'Back to all tickets', disp_empty: 'No open ticket mentions a chargeback or the credit card company',
       afs_title: 'Your message to {name} was sent. Still to do:', afs_open: 'Open the ticket', afs_done: 'Done', afs_chip: 'Still to do', afs_cancelled: "{name}'s subscription was cancelled automatically",
@@ -1831,10 +1833,31 @@
     return ms(x.dispute_at) || 0;   // list rows carry it; the ticket view passes its list row (renderTicket)
   }
   // Owner, 2026-12-28: the customer complained about us to SHOPIFY (engine field shopify_complaint, engine/ShopifyComplaint.gs): a tab of their own in every
-  // brand, a mark on the row, a banner on the ticket, and the top of the open list. Open tickets only; the handled ones stay in the tab, folded.
-  function shcAt(x) { return x && OPEN.indexOf(x.status) >= 0 ? ms(x.shopify_complaint) || 0 : 0; }
+  // brand, a mark on the row, a banner on the ticket, and the top of the open list. The CASE (engine field shopify_case) stays open after an answer or a close, until
+  // the service manager ends it; the finished ones stay in the tab, folded.
+  function shcOpenCase(x) { return !!(x && x.shopify_complaint && x.shopify_case === 'open'); }
+  function shcAt(x) { return x && (shcOpenCase(x) || OPEN.indexOf(x.status) >= 0) ? ms(x.shopify_complaint) || 0 : 0; }
+  function shcLocked(brand, id) { const b = S.boots[brand]; return ((b && b.tickets) || []).some(function (y) { return y.id === id && shcOpenCase(y); }); }
   function shcBanner(x) {
-    return shcAt(x) ? h('div', { class: 'shc-banner', role: 'alert', dir: 'auto', 'data-test': 'shc-banner', text: t('shc_banner', { when: dispUntil(shcAt(x)).split(',')[0] }) }) : null;
+    if (!x.shopify_complaint) return null;
+    const mine = !!S.me.social && S.me.is_admin && canWork(), on = shcOpenCase(x);      // the service manager and the owner end a case; the server refuses anyone else
+    if (!shcAt(x) && !mine) return null;
+    const box = shcAt(x) ? h('div', { class: 'shc-banner', role: 'alert', dir: 'auto', 'data-test': 'shc-banner' }, h('div', { text: t('shc_banner', { when: dispUntil(shcAt(x)).split(',')[0] }) }),
+      on ? h('div', { class: 'shc-lock', 'data-test': 'shc-lock', text: t('shc_lock') }) : null) : h('div', { class: 'shc-banner done', dir: 'auto', 'data-test': 'shc-banner' }, h('div', { text: t('shc_was') }));
+    if (mine) {
+      const brand = S.brand, b = armed(t(on ? 'shc_end' : 'shc_back'), t('shc_end_arm'), 'small', async function (btn) {
+        btn.disabled = true;
+        let r;
+        try { r = await engine('apiComplaintDone', { id: x.id, done: on }, brand); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+        if (!r.ok) { btn.disabled = false; box.append(h('div', { class: 'err-box small', role: 'alert', text: r.msg || r.error })); return; }
+        ((S.boots[brand] || {}).tickets || []).forEach(function (y) { if (y.id === x.id) { y.shopify_case = on ? 'done' : 'open'; if (on) y.status = 'done'; } });
+        toast(t(on ? 'shc_end_ok' : 'shc_back_ok'));
+        await afterAction();
+      });
+      b.setAttribute('data-test', on ? 'shc-end' : 'shc-back');
+      box.append(h('div', { class: 'actions' }, b));
+    }
+    return box;
   }
   function dispEnd(x) { const a = dispAt(x); return a ? a + DISP_MS : 0; }
   // Owner, 2026-12-14: "אמריקן אקספרס פלוס אנשים שהם מאיימים בהכחשה או לפנות לבנק יהיו למעלה ... אחרי זה ... המילים הכי גדולות שאנשים עושים לפני שהם מכחישים".
@@ -1950,7 +1973,7 @@
     if (ob && (ob.state !== 'ok' || Date.now() - ob.at < 15 * 60000)) chips.unshift(h('span', { class: 'chip ' + Outbox.cls(ob), text: Outbox.label(ob), 'data-test': 'row-outbox', 'data-state': ob.state }));
     if (x.archived) chips.push(h('span', { class: 'chip', text: t('archived') }));
     const inner = [
-      x.shopify_complaint ? h('div', { class: 'shc-row' + (open ? '' : ' done'), 'data-test': 'shc-row', text: '🛍️ ' + t('shc_row') }) : null,
+      x.shopify_complaint ? h('div', { class: 'shc-row' + (shcAt(x) ? '' : ' done'), 'data-test': 'shc-row', text: '🛍️ ' + t('shc_row') + (shcAt(x) ? ' · ' + t(open ? 'shc_st_wait' : 'shc_st_answered') : '') }) : null,
       dispEl(x, 'disp-row', 'disp-row'),
       h('div', { class: 'l1' }, h('span', { class: 'name', dir: 'auto', text: x.name || x.email || x.phone || t('no_name') }),
         h('span', { class: 'age' + (old ? ' old' : '') }, age)),
@@ -2532,7 +2555,7 @@
         h('span', { id: 'tk-subject-warning', class: 'chip bad', hidden: !enMode(x), role: 'status', text: 'Subject not translated yet — original shown' })) : null,
       x.summary ? h('p', { class: 'summary-line', id: 'tk-summary', dir: 'auto', text: x.summary }) : null);
     const shcRow = ((boot() || {}).tickets || []).filter(function (y) { return y.id === x.id; })[0];
-    const shcB = shcBanner(Object.assign({}, x, { shopify_complaint: x.shopify_complaint || (shcRow && shcRow.shopify_complaint) }));
+    const shcB = shcBanner(Object.assign({}, x, { shopify_complaint: x.shopify_complaint || (shcRow && shcRow.shopify_complaint), shopify_case: x.shopify_case || (shcRow && shcRow.shopify_case) }));
     if (shcB) tp.append(shcB);
     const bt = boot(), lrow = !x.dispute_at && bt ? (bt.tickets || []).filter(function (y) { return y.id === x.id; })[0] : null;   // the engine serves dispute_at on the list row only
     const disp = dispEl(lrow ? Object.assign({}, x, { dispute_at: lrow.dispute_at }) : x, 'disp-banner', 'disp-banner');   // CS request #6: at the top of the ticket
@@ -3325,7 +3348,9 @@
       function paintClose() {
         const tk = cur();
         const mineOut = !!OUTGOING[me.brand + '|' + x.id];
-        const kind = tk.status === 'done' && !mineOut ? 'none' : (me.fu || tk.status === 'sent' || mineOut) ? 'close' : 'nosend';
+        const locked = shcLocked(me.brand, x.id);        // an open Shopify complaint: answered as usual, never closed from here
+        sendCloseBtn.hidden = locked;
+        const kind = locked || (tk.status === 'done' && !mineOut) ? 'none' : (me.fu || tk.status === 'sent' || mineOut) ? 'close' : 'nosend';
         if (kind !== closeKind) {
           closeKind = kind;
           clear(closeSlot);
@@ -3745,7 +3770,9 @@
       function paintClose() {
         const tk = tkNow();
         const mineOut = !!OUTGOING[brand + '|' + x.id];
-        const kind = tk.status === 'done' && !mineOut ? 'none' : (me.fu || tk.status === 'sent' || mineOut) ? 'close' : 'nosend';
+        const locked = shcLocked(brand, x.id);        // an open Shopify complaint: answered as usual, never closed from here
+        confirmCloseBtn.hidden = locked;
+        const kind = locked || (tk.status === 'done' && !mineOut) ? 'none' : (me.fu || tk.status === 'sent' || mineOut) ? 'close' : 'nosend';
         if (kind !== closeKind) {
           closeKind = kind;
           clear(closeSlot);

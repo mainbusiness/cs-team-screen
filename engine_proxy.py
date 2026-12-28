@@ -59,6 +59,8 @@ FN_TABLE = {
     "apiSend": (WORK_ROLES, ("id", "text", "override", "followup", "seen", "attachments", "fileClaimOk")),   # fileClaimOk: the agent says "my message does not say a file is attached" (2026-11-13)   # attachments: ids from POST /api/<brand>/attach
     "apiMarkHandled": (WORK_ROLES, ("id",)),
     "apiClose": (WORK_ROLES, ("id",)),
+    # a customer who complained to Shopify (Owner, 2026-12-28): the case is ended / brought back by the service manager or the owner only (complaints.may_end, app.py)
+    "apiComplaintDone": (ADMIN_ONLY, ("id", "done")),
     "apiNote": (WORK_ROLES, ("id", "text")),
     "apiKachingCancel": (WORK_ROLES, ("id", "contractId", "confirm", "reason")),
     # Every other Kaching action (Owner, 2026-10-14): pause, resume, reactivate, skip / unskip / reschedule a billing cycle,
@@ -486,6 +488,11 @@ def clean_args(fn, args, table=None):
                 if v is True:
                     out[k] = True
                 continue
+            if k == "done" and fn == "apiComplaintDone":
+                if not isinstance(v, bool):
+                    raise ProxyError("bad_request", 400)
+                out[k] = v
+                continue
             if k == "ids":
                 if not isinstance(v, list) or len(v) > 100 or not all(isinstance(x, str) for x in v):
                     raise ProxyError("bad_request", 400)
@@ -786,6 +793,7 @@ SCHEMAS = {
     "apiSubDiscountPreview": lambda r, a: isinstance(r.get("contracts"), list) and r.get("id") == a.get("id") and isinstance(r.get("switchOn"), bool),
     "apiSubDiscount": lambda r, a: isinstance(r.get("verified"), bool) and r.get("contractId") == a.get("contractId"),
     "apiLinkCustomer": lambda r, a: r.get("id") == a.get("id") and "linked" in r and isinstance(r.get("extras"), dict),
+    "apiComplaintDone": lambda r, a: r.get("id") == a.get("id") and r.get("done") is a.get("done"),
     "apiMergeTickets": lambda r, a: r.get("id") == a.get("id") and r.get("from") == a.get("from") and isinstance(r.get("threads"), int),
     # never "cancelled" without the read-back verdict for THIS contract
     "apiSubCancel": lambda r, a: isinstance(r.get("verified"), bool) and r.get("contractId") == a.get("contractId"),

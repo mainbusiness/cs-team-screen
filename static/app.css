@@ -1252,3 +1252,8 @@ html[dir=ltr] .sla-card > summary .l::after { content: ' \25B8'; }
 .row .shc-row.done { background: transparent; color: var(--muted); padding: 0; font-weight: 400; }
 .shc-banner { background: #6d28d9; color: #fff; font-weight: 700; padding: 10px 14px; border-radius: 8px; margin: 0 0 10px; line-height: 1.45; }
 .tab.shopify.hot[aria-selected="true"] { color: #fff; }
+.shc-banner .shc-lock { font-weight: 400; margin-top: 4px; }
+.shc-banner .actions { margin-top: 8px; }
+.shc-banner .btn { background: #fff; color: #4c1d95; border-color: #fff; font-weight: 700; }
+.shc-banner .btn.arm { background: #fde68a; color: #1f2937; }
+.shc-banner.done { background: transparent; color: var(--muted); font-weight: 400; border: 1px solid var(--line, #d4d4d8); }
