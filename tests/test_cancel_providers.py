@@ -145,3 +145,13 @@ def test_the_mock_engine_puts_the_loop_brands_on_loop():
             # the contract the screen's one filter rule depends on: the per-user split sums EXACTLY to the day's split
             per = {p: sum(u.get(p, 0) for u in d["subs_prov_by"].values()) for p in d["subs_by_provider"]}
             assert per == d["subs_by_provider"], (brand, d["date"], per, d["subs_by_provider"])
+
+
+def test_checkout_champ_is_shown_only_for_a_brand_that_has_it_and_never_hides_the_others():   # Owner, 2026-12-28
+    a = D.cancel_norm(_raw([_day("2026-12-28", prov=({"kaching": 0, "loop": 1, "reign": 0, "cc": 2},))]))
+    b = D.cancel_norm(_raw([_day("2026-12-28", prov=({"kaching": 1, "loop": 1, "reign": 0},))]))
+    v = D.cancel_view({"celesta": {"state": "ok", "data": a}, "rozela": {"state": "ok", "data": b}}, [], ["2026-12-28"], "2026-12-28")
+    assert v["total"]["2026-12-28"]["prov"] == {"kaching": 1, "loop": 2, "reign": 0, "cc": 2}
+    assert v["total"]["2026-12-28"]["prov_missing"] == [] and v["providers"] == ["kaching", "loop", "reign", "cc"]
+    assert a["days"]["2026-12-28"]["prov"] == {"kaching": 0, "loop": 1, "reign": 0, "cc": 2}
+    assert "cc" not in b["days"]["2026-12-28"]["prov"]

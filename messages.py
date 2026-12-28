@@ -128,6 +128,8 @@ ENGINE = {
     "private_identity": ("ההודעה לא נשלחה: היא מזכירה את \"{w}\" — שם של מישהו מהצוות או מההנהלה, שם משתמש פנימי, או מותג אחר. ללקוח מופיעים רק המותג והנציג שלו. כתבו \"הצוות\" / \"המנהל\" בלי שם, מחקו את שם המותג האחר, ושלחו שוב.",
                          "Not sent: it names \"{w}\": someone on our team or management, an internal username, or another brand. The customer only ever sees this brand and its agent. Write \"the team\" / \"the manager\" with no name, remove the other brand, and send again."),
     "approval_claim": ("ההודעה לא נשלחה: היא אומרת שיש למוצר אישור FDA או אישור משרד הבריאות. אין לנו אישור כזה. מחקו את המשפט ושלחו שוב.", "Not sent: the message claims an FDA / Ministry of Health approval. We have none. Remove that sentence and send again."),
+    "reign_portal": ("ההודעה לא נשלחה: המנוי של הלקוח ב-Reign, והקישור לפורטל לא עובד לו. מחקו את הקישור, לחצו על «לבטל את המנוי», ואז שלחו ללקוח שהמנוי בוטל.", "Not sent: this customer's subscription is in Reign, and the portal link does not work for them. Remove the link, press \"Cancel subscription\", then tell the customer it is cancelled."),
+    "reign_portal_unread": ("ההודעה לא נשלחה: לא הצלחנו לבדוק אם המנוי של הלקוח ב-Reign, ושם הקישור לפורטל לא עובד. נסו שוב בעוד דקה, או בטלו בכפתור «לבטל את המנוי».", "Not sent: we could not check whether this customer's subscription is in Reign, where the portal link does not work. Try again in a minute, or use \"Cancel subscription\"."),
     "moh_hold": ("ההודעה לא נשלחה: פנייה על האזהרה של משרד הבריאות. לא עונים על הנושא הזה עד שגיא שולח נוסח מאושר. הפנייה נשארת פתוחה.", "Not sent: a ticket about the Ministry of Health warning. No replies on this topic until the owner sends the approved text."),
     "file_claim_no_file": ("ההודעה לא נשלחה: היא אומרת שמצורף קובץ, אבל לא צורף קובץ — הלקוח לא היה מקבל כלום. במייל: צרפו את הקובץ ב-📎 ושלחו. בוואטסאפ אי אפשר לשלוח קבצים: מחקו את המשפט וכתבו ללקוח שאי אפשר לשלוח כאן קובץ (אפשר להציע לשלוח במייל).",
                            "Not sent: the message says a file is attached, but no file is attached — the customer would get nothing. Email: attach the file with 📎 and send. WhatsApp cannot carry files: remove the sentence and tell the customer we cannot send a file here (you can offer email)."),
@@ -154,6 +156,7 @@ ENGINE = {
     "not_cancelled": ("המנוי לא בוטל. לבטל ידנית ב-Kaching.", "The subscription was NOT cancelled. Cancel it manually in Kaching."),
     "kaching_unavailable": ("אין חיבור למערכת המנויים (קצ'ינג) כרגע. נסו שוב בעוד רגע.", "Cannot reach the subscription system (Kaching). Try again shortly."),
     # Loop (Rozela's subscription app, 2026-11-20)
+    "no_cc": ("למותג הזה אין חיבור ל-Checkout Champ.", "This brand has no Checkout Champ connection."),
     "no_loop": ("למותג הזה אין חיבור ל-Loop.", "This brand has no Loop connection."),
     "loop_unavailable": ("אין חיבור ל-Loop כרגע. נסו שוב בעוד רגע.", "Cannot reach Loop right now. Try again shortly."),
     "bad_weeks": ("ההשהיה היא תמיד לתקופה מוגדרת: שבועיים, 4, 6 או 8 שבועות.", "A pause is always for a set period: 2, 4, 6 or 8 weeks."),

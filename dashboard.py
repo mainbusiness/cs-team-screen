@@ -93,6 +93,7 @@ CANCEL_FIELDS = ("subs_team", "subs_bot", "orders_cancelled", "team_total", "sub
 # Loop — showed 0 subscription cancels EVERY day while the agents were cancelling all week. The engine now splits the team+bot number
 # by the provider the subscription was actually cancelled in. An engine without the field shows nothing here, never three zeros.
 CANCEL_PROVIDERS = ("kaching", "loop", "reign")
+CANCEL_OPT_PROVIDERS = ("cc",)     # Checkout Champ (the owner 2026-12-28): only a brand connected to it sends the number; a brand without it has none to miss
 CANCEL_NOT_DEPLOYED = ("unauthorized", "forbidden_fn", "unknown_fn", "bad_fn")   # an engine without the fn answers like any unknown fn
 
 
@@ -181,10 +182,11 @@ def _prov(v, by_user=None):
     out = {p: _nat(v.get(p)) for p in CANCEL_PROVIDERS}
     if not any(x is not None for x in out.values()):
         return None
+    out.update({p: _nat(v.get(p)) for p in CANCEL_OPT_PROVIDERS if p in v})
     for u, row in (by_user or {}).items() if isinstance(by_user, dict) else ():
         if not isinstance(u, str) or not isinstance(row, dict) or not is_test_user(u):
             continue
-        for p in CANCEL_PROVIDERS:
+        for p in out:
             n = _nat(row.get(p))
             if n and out.get(p) is not None:
                 out[p] = max(0, out[p] - n)
@@ -279,6 +281,10 @@ def cancel_view(per_brand, users, dates, day, today=None):
         have = [p for _, p in pv if isinstance(p, dict)]
         t["prov"] = ({p: (None if any(x.get(p) is None for x in have) else sum(x[p] for x in have)) for p in CANCEL_PROVIDERS}
                      if have else None)
+        for p in CANCEL_OPT_PROVIDERS if have else ():
+            got = [x[p] for x in have if p in x]
+            if got:
+                t["prov"][p] = None if any(n is None for n in got) else sum(got)
         t["prov_missing"] = sorted(b for b, p in pv if not isinstance(p, dict)) if have else []
         total[dd] = t
     agents = {}
@@ -302,7 +308,7 @@ def cancel_view(per_brand, users, dates, day, today=None):
             "agents": sorted(agents.values(), key=lambda a: (-a["n"], a["name"])),
             "unnamed": max(0, team - named) if team is not None else None, "sources": {k: " · ".join(v) for k, v in sources.items()},
             "target_factor": CANCEL_TARGET_FACTOR, "healthy_pct": CANCEL_HEALTHY_PCT, "excellent_pct": CANCEL_EXCELLENT_PCT,
-            "providers": list(CANCEL_PROVIDERS),
+            "providers": list(CANCEL_PROVIDERS) + [p for p in CANCEL_OPT_PROVIDERS if any(p in (t.get("prov") or {}) for t in total.values())],
             "busy": any(o["busy"] for o in brands.values()), "refresh_s": CANCEL_TTL_S}
 
 

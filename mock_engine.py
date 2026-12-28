@@ -716,7 +716,7 @@ class MockEngines:
                 "dryRun": sw["dry"], "cancelEnabled": sw["writes"], "cancelFrozen": bool(sw["frozen"]), "orderEdits": sw.get("oe", "on"),
                 "subscriptions": "none" if brand == "selera" else "kaching", "version": self.version[brand],
                 "myshopify": MYSHOPIFY.get(brand, ""), "attach": self._attach_info(brand),
-                "kachingReady": brand != "selera", "reignWrites": bool(sw.get("reign")), "loopWrites": bool(sw.get("loop"))}
+                "kachingReady": brand != "selera", "reignWrites": bool(sw.get("reign")), "loopWrites": bool(sw.get("loop")), "ccWrites": bool(sw.get("cc"))}
 
     def apiStatus(self, brand, a, c):
         sw = self.switches[brand]
@@ -1158,16 +1158,32 @@ class MockEngines:
         ls = self._loop_subs(brand, t)                                                    # engine Loop.gs: Loop subscriptions join the list
         live += [dict(s, provider="loop") for s in ls if s["status"] in ("ACTIVE", "PAUSED")]
         ended += [dict(s, provider="loop") for s in ls if s["status"] not in ("ACTIVE", "PAUSED")]
+        cc = self._cc_subs(brand, t)                                                     # engine CheckoutChamp.gs (2026-12-28)
+        live += [dict(s, provider="cc") for s in cc if s["status"] in ("ACTIVE", "PAUSED", "FAILED")]
+        ended += [dict(s, provider="cc") for s in cc if s["status"] not in ("ACTIVE", "PAUSED", "FAILED")]
         sw = self.switches[brand]
         linked = bool(self._b(brand)["snaps"].get(t["id"], {}).get("linked"))
         return {"ok": True, "id": t["id"], "name": t.get("name", ""), "email": self._sub_email(brand, t), "emailFrom": "linked" if linked else "ticket",
                 "contracts": live, "ended": ended, "checkedAt": self._now(),
                 "cancelledHere": [x for x in str(t.get("cancelled", "")).split(",") if x], "writes": sw["writes"], "frozen": bool(sw["frozen"]),
-                "reignWrites": bool(sw.get("reign")), "loopWrites": bool(sw.get("loop")), "advice": self._sub_advice(brand, t)}
+                "reignWrites": bool(sw.get("reign")), "loopWrites": bool(sw.get("loop")), "ccWrites": bool(sw.get("cc")), "advice": self._sub_advice(brand, t)}
 
     # ---------- Loop (engine Loop.gs / Api.gs apiSubPausePreview, apiSubPause, apiSubResume, 2026-11-20) ----------
     # A brand started with MOCK_SWITCHES '{"rozela": {"loop": true}}' has Loop on: every ticket customer (by email) gets ONE ACTIVE Loop subscription,
     # kept per email like the real Loop; the mock never writes anywhere else.
+    # Checkout Champ (engine CheckoutChamp.gs, 2026-12-28): MOCK_SWITCHES '{"celesta": {"cc": true}}' = one ACTIVE subscription per customer
+    CC_RE = re.compile(r"^cc-[A-Za-z0-9]{1,30}$")
+
+    def _cc_subs(self, brand, t):
+        if not self.switches[brand].get("cc"):
+            return []
+        store = self.__dict__.setdefault("_cc_store", {}).setdefault(brand, {})
+        em = self._sub_email(brand, t)
+        if em not in store:
+            store[em] = [{"id": "cc-%d" % (1000 + zlib.crc32(em.encode()) % 9000), "status": "ACTIVE", "every": {"interval": "DAY", "count": 30},
+                          "items": [{"title": "מנוי קפסולות כורכומין · החודש הראשון עלינו", "quantity": 1}], "nextBillingAt": "2027-01-06T12:00:00.000Z"}]
+        return store[em]
+
     LOOP_RE = re.compile(r"^loop-[1-9][0-9]{0,11}$")
 
     def _loop_subs(self, brand, t):
@@ -1347,6 +1363,8 @@ class MockEngines:
         cid = a.get("contractId")
         if isinstance(cid, str) and self.LOOP_RE.match(cid):                            # a Loop subscription: its own gate, read back from Loop
             return self._loop_cancel(brand, t, cid, c)
+        if isinstance(cid, str) and self.CC_RE.match(cid):
+            return self._loop_cancel(brand, t, cid, c, "cc")
         if not isinstance(cid, str) or not cid.startswith(CONTRACT_RE_PREFIX) or not cid[len(CONTRACT_RE_PREFIX):].isdigit():
             return {"ok": False, "error": "bad_contract"}
         r = self.apiKachingCancel(brand, dict(a, confirm=cid[-4:], reason="the agent pressed the cancel button"), c)   # the same gate
@@ -1364,13 +1382,13 @@ class MockEngines:
             out["error"] = "not_cancelled"
         return out
 
-    def _loop_cancel(self, brand, t, cid, c):
-        sub = next((s for s in self._loop_subs(brand, t) if s["id"] == cid), None)
-        if sub and self.switches[brand].get("loop") and sub["status"] in ("ACTIVE", "PAUSED"):
+    def _loop_cancel(self, brand, t, cid, c, prov="loop"):
+        sub = next((s for s in (self._cc_subs if prov == "cc" else self._loop_subs)(brand, t) if s["id"] == cid), None)
+        if sub and self.switches[brand].get(prov) and sub["status"] in ("ACTIVE", "PAUSED"):
             sub["status"] = "CANCELLED"
         verified = bool(sub) and sub["status"] == "CANCELLED"
         snap = self._b(brand)["snaps"].setdefault(t["id"], {})
-        rec = {"state": "cancelled" if verified else "failed", "contractId": cid, "provider": "loop", "status": sub["status"] if sub else "",
+        rec = {"state": "cancelled" if verified else "failed", "contractId": cid, "provider": prov, "status": sub["status"] if sub else "",
                "items": copy.deepcopy(sub["items"]) if sub else [], "at": self._now(), "by": c["user"], "reason": "" if verified else "not cancelled",
                "advice": self._sub_advice(brand, t)["verdict"]}
         if verified:
@@ -2001,7 +2019,7 @@ class MockEngines:
         sw = self.switches[brand]                    # engine @35/36: the switches ride along with every feed reply
         return {"ok": True, "version": self.version[brand], "tickets": rows, "removed": [], "serverMs": 40, "serverTime": self._now(),
                 "dryRun": sw["dry"], "cancelEnabled": sw["writes"], "cancelFrozen": bool(sw["frozen"]), "orderEdits": sw.get("oe", "on"),
-                "reignWrites": bool(sw.get("reign")), "loopWrites": bool(sw.get("loop")), "subscriptions": "none" if brand == "selera" else "kaching"}
+                "reignWrites": bool(sw.get("reign")), "loopWrites": bool(sw.get("loop")), "ccWrites": bool(sw.get("cc")), "subscriptions": "none" if brand == "selera" else "kaching"}
 
     def apiDayStats(self, brand, a, c):
         """Engine 2026-10-06 shape (DayStats.gs dsReport_), small fixed numbers; rozela comes in two chunks."""

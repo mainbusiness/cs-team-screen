@@ -218,10 +218,12 @@
       sx_pick_all: 'לסמן את כולם', sx_pick_none: 'לנקות סימון', sx_go_n: 'כן, לבטל {n} מנויים', sx_go_anyway_n: 'לבטל בכל זאת ({n})',
       sx_working_n: 'מבטל ובודק {i} מתוך {n}…', sx_ok_n: '✅ {n} מנויים בוטלו — אומת {t}', sx_ok_old_n: '✅ {n} מנויים בוטלו דרך המערכת',
       sx_partial: 'בוטלו {ok} מתוך {n}. מה שלא בוטל מסומן באדום:', sx_line_ok: '✅ בוטל ואומת', sx_btn_more: 'לבטל מנוי נוסף',
-      sx_note: 'אחרי הביטול המערכת קוראת את המנוי שוב (Kaching / Phoenix / Loop) ומאשרת שהוא באמת מבוטל.',
+      sx_note: 'אחרי הביטול המערכת קוראת את המנוי שוב (Kaching / Phoenix / Loop / Checkout Champ) ומאשרת שהוא באמת מבוטל.',
       sx_ok: '✅ המנוי בוטל — אומת {t}', sx_ok_old: '✅ המנוי בוטל דרך המערכת', sx_fail: '❌ המנוי לא בוטל',
       sx_manual: 'לבטל ידנית ב-Kaching.', sx_unknown: 'לא ידוע אם המנוי בוטל. לבדוק ב-Kaching לפני ניסיון נוסף.',
       sx_off_loop: 'ביטולים ב-Loop כבויים במערכת — לבטל ידנית ב-Loop.', sx_manual_loop: 'לבטל ידנית ב-Loop.',
+      sub_cc_note: 'מנוי Checkout Champ: ביטול בכפתור שמתחת לתשובה.', sx_off_cc: 'ביטולים ב-Checkout Champ כבויים במערכת — לבטל ידנית ב-Checkout Champ.', sx_manual_cc: 'לבטל ידנית ב-Checkout Champ.',
+      sx_ended_cc: '✅ המנוי של {name} כבר מבוטל ב-Checkout Champ (נבדק עכשיו, {t}). אין מה לבטל שוב.',
       sp_btn: 'להשהות את המנוי', sp_checking: 'בודק ב-Loop את המנויים של {name}…', sp_q_one: 'להשהות את המנוי של {name}?', sp_q_many: 'ל{name} יש {n} מנויים. איזה להשהות?',
       sp_none: 'לא נמצא ב-Loop מנוי למייל {email}. אם הלקוח הזמין עם מייל או טלפון אחר, לבקש ממנו את מספר ההזמנה או את המייל של ההזמנה ולקשר כאן:',
       sp_weeks: 'לכמה זמן להשהות?', sp_w2: 'שבועיים', sp_w4: '4 שבועות', sp_w6: '6 שבועות', sp_w8: '8 שבועות',
@@ -586,10 +588,12 @@
       sx_pick_all: 'Select all', sx_pick_none: 'Clear', sx_go_n: 'Yes, cancel {n} subscriptions', sx_go_anyway_n: 'Cancel anyway ({n})',
       sx_working_n: 'Cancelling and checking {i} of {n}…', sx_ok_n: '✅ {n} subscriptions cancelled — verified {t}', sx_ok_old_n: '✅ {n} subscriptions cancelled from this screen',
       sx_partial: 'Cancelled {ok} of {n}. What was not cancelled is in red:', sx_line_ok: '✅ Cancelled and verified', sx_btn_more: 'Cancel another subscription',
-      sx_note: 'After the cancel the system reads the subscription again (Kaching / Phoenix / Loop) and confirms it really is cancelled.',
+      sx_note: 'After the cancel the system reads the subscription again (Kaching / Phoenix / Loop / Checkout Champ) and confirms it really is cancelled.',
       sx_ok: '✅ Subscription cancelled — verified {t}', sx_ok_old: '✅ Subscription cancelled from this screen', sx_fail: '❌ The subscription was NOT cancelled',
       sx_manual: 'Cancel it manually in Kaching.', sx_unknown: 'Unknown whether it was cancelled. Check in Kaching before trying again.',
       sx_off_loop: 'Loop cancellations are switched off — cancel it manually in Loop.', sx_manual_loop: 'Cancel it manually in Loop.',
+      sub_cc_note: 'Checkout Champ subscription: cancel with the button under the reply.', sx_off_cc: 'Checkout Champ cancellations are switched off — cancel it manually in Checkout Champ.', sx_manual_cc: 'Cancel it manually in Checkout Champ.',
+      sx_ended_cc: "✅ {name}'s subscription is already cancelled in Checkout Champ (checked just now, {t}). Nothing to cancel again.",
       sp_btn: 'Pause the subscription', sp_checking: "Checking {name}'s subscriptions in Loop…", sp_q_one: "Pause {name}'s subscription?", sp_q_many: '{name} has {n} subscriptions. Which one to pause?',
       sp_none: 'No subscription in Loop for {email}. If the customer ordered with another email or phone, ask them for the order number or the email of the order, and link it here:',
       sp_weeks: 'Pause for how long?', sp_w2: '2 weeks', sp_w4: '4 weeks', sp_w6: '6 weeks', sp_w8: '8 weeks',
@@ -1742,7 +1746,7 @@
     const b = S.boots[brand];
     if (!b || !sw || typeof sw !== 'object') return;
     let changed = false;
-    ['dryRun', 'cancelEnabled', 'cancelFrozen', 'subscriptions', 'orderEdits', 'reignWrites', 'loopWrites'].forEach(function (k) {
+    ['dryRun', 'cancelEnabled', 'cancelFrozen', 'subscriptions', 'orderEdits', 'reignWrites', 'loopWrites', 'ccWrites'].forEach(function (k) {
       if (k in sw && sw[k] !== b[k]) { b[k] = sw[k]; changed = true; }
     });
     if (!changed || brand !== S.brand) return;
@@ -3956,7 +3960,7 @@
     return n === 1 ? t('every_' + u) : t('every_n', { n: n, u: t('unit_' + u) });
   }
   function payText(v) { const k = 'pay_' + String(v || '').toUpperCase(); const x = t(k); return x === k ? String(v) : x; }
-  function contractNum(id) { return String(id || '').split('/').pop().replace(/^loop-/, ''); }   // Loop ids travel as 'loop-<n>' (engine Loop.gs); the agent sees the number
+  function contractNum(id) { return String(id || '').split('/').pop().replace(/^(loop|cc)-/, ''); }   // Loop ids travel as 'loop-<n>' (engine Loop.gs); the agent sees the number
   function subsCard(ex, x) {
     const c = h('div', { class: 'card' }, h('h3', { text: t('subs') }));
     const subs = Array.isArray(ex.subscriptions) ? ex.subscriptions : [];
@@ -3986,8 +3990,8 @@
           h('dt', { text: t('sub_since') }), h('dd', { text: fmtDate(s.createdAt) }),
           s.lastPaymentStatus ? h('dt', { text: t('sub_lastpay') }) : null, s.lastPaymentStatus ? h('dd', { text: payText(s.lastPaymentStatus) }) : null,
           h('dt', { text: t('sub_id') }), h('dd', null, h('bdi', { class: 'ltr', text: contractNum(s.id) }))));
-      const ext = s.provider === 'loop' || s.provider === 'reign';   // not Kaching (2026-11-24): Kaching's actions below would call Kaching with a Loop / Phoenix id
-      if (ext) card.append(h('div', { class: 'muted small', 'data-test': 'sub-loop-note', text: t('sub_loop_note', { p: s.provider === 'loop' ? 'Loop' : 'Phoenix' }) }));
+      const ext = s.provider === 'loop' || s.provider === 'reign' || s.provider === 'cc';   // not Kaching (2026-11-24): Kaching's actions below would call Kaching with a Loop / Phoenix id
+      if (ext) card.append(h('div', { class: 'muted small', 'data-test': 'sub-loop-note', text: s.provider === 'cc' ? t('sub_cc_note') : t('sub_loop_note', { p: s.provider === 'loop' ? 'Loop' : 'Phoenix' }) }));
       if (canWork() && !ext) {        // a Loop subscription (2026-11-24): the Kaching actions below cannot touch it; Loop has the buttons under the reply
         // Owner, 2026-10-14: every Kaching action (pause, resume, skip, date, products, discount, reactivate) from here
         // Owner, 2026-11-01: pause FOR A PERIOD and postpone TO A DATE, next to the cancel (a freeze is always a set date, never an open pause)
@@ -4101,7 +4105,7 @@
     }
     function failBox(msg, raw, provider) {
       return h('div', { class: 'err-box', role: 'alert', 'data-test': 'subx-fail' }, h('b', { text: t('sx_fail') }),
-        msg ? h('div', { text: msg }) : null, raw && raw !== msg ? h('bdi', { class: 'raw', text: raw }) : null, h('div', { text: t(provider === 'loop' ? 'sx_manual_loop' : 'sx_manual') }));
+        msg ? h('div', { text: msg }) : null, raw && raw !== msg ? h('bdi', { class: 'raw', text: raw }) : null, h('div', { text: t(provider === 'loop' ? 'sx_manual_loop' : provider === 'cc' ? 'sx_manual_cc' : 'sx_manual') }));
     }
     /** The last pause / resume on this ticket (engine Api.gs apiSubPause, snapshot.subPause) -> the green line or the red failure. */
     function pauseBox(rec, extra) {
@@ -4166,7 +4170,7 @@
       const discWhy = !dr ? '' : dr.state === 'applied' ? t('sd_done_why') : (dr.state === 'unverified' || dr.state === 'in_progress') ? t('sd_check_why') : '';
       if (!showCancel && !showPause) return;
       // 2026-11-18 (Owner, rozela): Kaching writes off, Phoenix / Reign cancels on -> the button stays on; the dialog decides per subscription
-      const why = b.reignWrites === true || b.loopWrites === true ? '' : b.kachingReady === false ? t('sx_off_token') : b.cancelFrozen ? t('sx_off_frozen') : b.cancelEnabled === false ? t('sx_off_writes') : '';
+      const why = b.reignWrites === true || b.loopWrites === true || b.ccWrites === true ? '' : b.kachingReady === false ? t('sx_off_token') : b.cancelFrozen ? t('sx_off_frozen') : b.cancelEnabled === false ? t('sx_off_writes') : '';
       el.append(h('div', { class: 'actions subx-row' },
         showCancel ? h('button', { class: 'btn danger-outline', type: 'button', 'data-test': 'subx-btn', text: t(done.length ? 'sx_btn_more' : 'sx_btn'), disabled: !!why || busy, onclick: open }) : null,
         showPause ? h('button', { class: 'btn', type: 'button', 'data-test': 'subp-btn', text: t('sp_btn'), disabled: busy, onclick: function () { openPause('pause'); } }) : null,
@@ -4267,7 +4271,7 @@
       const ended = Array.isArray(pv.ended) ? pv.ended : [];
       // Already cancelled (in Kaching itself, or earlier): say so, verified live now. Never "nothing to cancel", which reads as "not done".
       if (!list.length && ended.length) {
-        box.append(h('div', { class: 'ok-box', role: 'status', 'data-test': 'subx-ended' }, h('b', { text: t(ended.every(function (c) { return c.provider === 'loop'; }) ? 'sx_ended_loop' : 'sx_ended', { name: name, t: whenShort(pv.checkedAt) }) })),
+        box.append(h('div', { class: 'ok-box', role: 'status', 'data-test': 'subx-ended' }, h('b', { text: t(ended.every(function (c) { return c.provider === 'loop'; }) ? 'sx_ended_loop' : ended.every(function (c) { return c.provider === 'cc'; }) ? 'sx_ended_cc' : 'sx_ended', { name: name, t: whenShort(pv.checkedAt) }) })),
           h('div', { class: 'subx-ended-list' }, ended.map(function (c) { return contractLine(c, pv.email); })), h('div', { class: 'row-btns' }, back));
         return;
       }
@@ -4279,6 +4283,7 @@
       // Reign (Phoenix) needs REIGN_WRITES on (engine apiSubCancel routes them to two separate gates). Off = shown, not pickable, with the reason.
       function offWhy(c) {
         if (c.provider === 'reign') return pv.reignWrites === false ? t('sx_off_reign') : '';
+        if (c.provider === 'cc') return pv.ccWrites === true ? '' : t('sx_off_cc');
         if (c.provider === 'loop') return pv.loopWrites === false ? t('sx_off_loop') : '';   // Loop has its own switch (Owner, 2026-11-20)
         return pv.frozen ? t('sx_off_frozen') : pv.writes === false ? t('sx_off_writes') : '';
       }
@@ -4376,7 +4381,7 @@
         }
         fails.forEach(function (f) {
           const c = list.filter(function (x) { return x.id === f.cid; })[0];
-          const fb = failBox(f.r && f.r.error === 'write_unknown' ? t('sx_unknown') : (f.r && (f.r.msg || f.r.error)) || '', f.r && f.r.message, /^loop-/.test(String(f.cid)) || (c && c.provider === 'loop') ? 'loop' : '');
+          const fb = failBox(f.r && f.r.error === 'write_unknown' ? t('sx_unknown') : (f.r && (f.r.msg || f.r.error)) || '', f.r && f.r.message, /^loop-/.test(String(f.cid)) || (c && c.provider === 'loop') ? 'loop' : /^cc-/.test(String(f.cid)) ? 'cc' : '');
           if (todo.length > 1 && c) fb.insertBefore(contractLine(c, ''), fb.children[1] || null);
           result.append(fb);
         });
@@ -9224,7 +9229,7 @@
       cx_agents_note: 'Only a cancel made in the system carries an agent\'s name; a cancel made directly in Kaching is counted in "All subscription cancels in Kaching", without a name.',
       cx_days_h: 'Last {n} days', cx_day_col: 'Day', cx_pick_day: 'Show {d}', cx_unnamed: 'Without an agent\'s name: {n}',
       cx_prov_h: 'Where the subscription was cancelled \u2014 by provider', cx_prov_sub: 'the same number (agents + bot), split by provider',
-      cx_prov_kaching: 'Kaching', cx_prov_loop: 'Loop', cx_prov_reign: 'Reign', cx_prov_col: 'By provider',
+      cx_prov_kaching: 'Kaching', cx_prov_loop: 'Loop', cx_prov_reign: 'Reign', cx_prov_cc: 'Checkout Champ', cx_prov_col: 'By provider',
       cx_prov_why: 'Until 03.12.2026 only Kaching cancels were counted, so Celesta and Rozela \u2014 which run on Loop \u2014 read 0 every day.'
     } : {
       cx_title: 'ביטולים — מנויים והזמנות', cx_sub: 'מנהלים בלבד', cx_age: 'עודכן לפני {m} דק׳',
