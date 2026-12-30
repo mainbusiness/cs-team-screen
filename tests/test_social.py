@@ -114,6 +114,25 @@ def test_done_survives_the_next_push(app, pw_hash):
     assert (x["status"], x["note"]) == ("open", "דיברנו איתו"), "a new comment opens it again and the note stays"
 
 
+def test_the_owner_closes_from_the_mini(app, pw_hash):
+    other = "b" * 24
+    push(app, [item(), item(key=other)])
+
+    def close(token=None, **c):
+        return client_for(app).post("/hq/social", json={"items": [item(), item(key=other)], "close": [dict({"key": K, "outcome": "not_found", "note": "לפי הבעלים"}, **c)]},
+                                    headers={"X-HQ-Token": mtok() if token is None else token})
+    assert close("").status_code == 401
+    assert close(key="f" * 24).status_code == 400 and close(outcome="forwarded").status_code == 400 and close(key=None).status_code == 400
+    c, _ = logged_in(app, pw_hash, "guy", ["admin"], ["rozela"])
+    assert all(x["status"] == "open" for x in c.get("/api/social").get_json()["items"]), "a refused call closes nothing"
+    r = close().get_json()
+    assert r["closed"] == 1 and set(r["open"]) == {other} and list(r["seen"]) == ["guy"]
+    assert close(outcome="refunded", note="x").get_json()["closed"] == 0, "a closed case is not rewritten"
+    x = next(x for x in c.get("/api/social").get_json()["items"] if x["key"] == K)
+    assert (x["status"], x["outcome"], x["note"], x["by"]) == ("done", "not_found", "לפי הבעלים", "Claude")
+    assert set(push(app, [item(n=2), item(key=other)]).get_json()["open"]) == {K, other}, "he wrote again: open again"
+
+
 def test_only_facebook_and_instagram_links():
     x = social.clean(item(comments=[{"text": "x", "link": "https://evil.example/facebook.com/"}]))
     assert x["comments"][0]["link"] == ""

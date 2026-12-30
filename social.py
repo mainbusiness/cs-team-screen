@@ -2,8 +2,7 @@
 
 Only the HANDLER (env SOCIAL_HANDLERS, usernames) and the owner account (owners.py) see them. The agents never do ("it scares the service
 people", 2026-12-22): every browser route answers 403 to anyone else, other managers and ops accounts included. The handler refunds, makes the
-customer happy, or passes the case to the team; it stays open until someone says what was done. The Mini emails the owner only about a severe
-case that is still open after a few days (`open[key].since` in the answer to /hq/social).
+customer happy, or passes the case to the team; it stays open until someone says what was done. No emails (Owner, 2026-12-31).
 
 The Mini (CS_Engine/social_alerts) finds them: health = someone was hurt after taking the product, legal = a formal step against us. This keeps
 them OPEN until the owner says what was done. Nothing here answers, hides or deletes a comment, or writes to a customer.
@@ -13,7 +12,9 @@ them OPEN until the owner says what was done. Nothing here answers, hides or del
     POST /api/social/<key> {status, outcome, note}  -> {ok, item}      done needs an outcome, the note is optional; open = bring back;
                                                                             passed = given to the team, still open
   Machine (the Mini; HMAC token in X-HQ-Token, audience cs-social):
-    POST /hq/social {items: [...]}                  -> {ok, stored, open: {key: {since, passed}}}    upsert by key; a new comment on a closed alert opens it again
+    POST /hq/social {items: [...], close: [...]}    -> {ok, stored, closed, open: {key: {since, passed}}, seen: {username: time}}
+                                                            upsert by key; a new comment on a closed alert opens it again. close = [{key, outcome, note}]: cases the
+                                                            owner said are handled (2026-12-31). seen = who loaded the list since this instance started
 """
 import fcntl
 import json
@@ -140,7 +141,7 @@ class PgSocialStore:
 
 def register(app, d):
     """d: api_user, json_error, ui_lang, store (users: names + audit), social, token_secret (callable)."""
-    alerts, users = d["social"], d["store"]
+    alerts, users, seen = d["social"], d["store"], {}
 
     def viewer():
         u, err = d["api_user"]()
@@ -155,13 +156,14 @@ def register(app, d):
                     passed_at=rec.get("passed_at") or 0, passed_by=names.get(rec.get("passed_by"), rec.get("passed_by") or ""))
 
     def names():
-        return {u["username"]: u.get("display_name") or u["username"] for u in users.all()}
+        return dict({u["username"]: u.get("display_name") or u["username"] for u in users.all()}, **{HQ_USER: "Claude"})
 
     @app.get("/api/social")
     def social_list():
         u, err = viewer()
         if err:
             return err
+        seen[u["username"]] = int(time.time())
         nm = names()
         rows = [public(r, nm) for r in alerts.all().values()]
         live = sorted((r for r in rows if r["status"] == "open"), key=lambda r: r["last_at"], reverse=True)
@@ -211,10 +213,25 @@ def register(app, d):
         data = [clean(i) for i in items]
         if None in data:                                                    # all or nothing: the Mini must hear about a bad row
             return jsonify({"ok": False, "error": "bad_item"}), 400
-        have = alerts.all()
+        have, close = alerts.all(), b.get("close", [])
+        known = set(have) | {x["key"] for x in data}
+        if not isinstance(close, list) or len(close) > ITEMS_MAX or not all(
+                isinstance(c, dict) and isinstance(c.get("key"), str) and c["key"] in known and c.get("outcome") in OUTCOMES for c in close):
+            return jsonify({"ok": False, "error": "bad_close"}), 400
         for x in data:
             rec = have.get(x["key"]) or {}
             if rec.get("data") != x or (rec["status"] == "open" and not rec.get("since")):
                 have[x["key"]] = alerts.mutate(x["key"], lambda old, x=x: merge(old, x, time.time()))
+        closed = 0
+        for c in close:                                                     # a case somebody already closed keeps that person's words
+            note, hit = _s(c.get("note"), NOTE_MAX), []
+
+            def end(old, c=c, note=note, hit=hit):
+                hit[:] = [old["status"] == "open"]
+                return dict(old, status="done", outcome=c["outcome"], note=note, by=HQ_USER, done_at=time.time()) if hit[0] else None
+            have[c["key"]] = alerts.mutate(c["key"], end)
+            if hit[0]:
+                closed += 1
+                users.audit(HQ_USER, "social_done", c["key"], {"brand": have[c["key"]]["data"]["brand"], "outcome": c["outcome"], "chars": len(note)})
         live = {x["key"]: have[x["key"]] for x in data if have[x["key"]]["status"] == "open"}
-        return jsonify({"ok": True, "stored": len(data), "open": {k: {"since": r["since"], "passed": bool(r.get("passed_at"))} for k, r in live.items()}})
+        return jsonify({"ok": True, "stored": len(data), "closed": closed, "seen": seen, "open": {k: {"since": r["since"], "passed": bool(r.get("passed_at"))} for k, r in live.items()}})

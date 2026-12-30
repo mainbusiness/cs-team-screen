@@ -7064,8 +7064,8 @@
   const Social = (function () {
     const HE = {
       title: 'תגובות חריגות מפייסבוק ואינסטגרם', health: '🏥 דיווח על פגיעה בבריאות', legal: '⚖️ צעד משפטי', severe: 'חמור', empty: 'אין מקרים פתוחים.',
-      rule: 'מה עושים: מוצאים את הלקוח, נותנים לו החזר כספי מלא ודואגים שיהיה הכי מרוצה שאפשר. אפשר להעביר לצוות, והמקרה נשאר פתוח עד שמסמנים שטופל. לא עונים בתגובה עצמה. מקרה חמור שלא טופל 3 ימים עולה להנהלה.',
-      rule_owner: 'מנהלת השירות מטפלת במקרים האלה. מייל אליך יוצא רק על מקרה חמור שלא טופל 3 ימים.', no_brand: 'מותג לא ידוע',
+      rule: 'מה עושים: מוצאים את הלקוח, נותנים לו החזר כספי מלא ודואגים שיהיה הכי מרוצה שאפשר. אפשר להעביר לצוות, והמקרה נשאר פתוח עד שמסמנים שטופל. לא עונים בתגובה עצמה.',
+      rule_owner: 'מנהלת השירות מטפלת במקרים האלה.', no_brand: 'מותג לא ידוע',
       pass: 'העברתי לצוות', passed: 'הועבר לצוות', copy: 'העתקת הודעה לצוות', ask: 'צריך לתת ללקוח החזר כספי מלא ולוודא שהוא מרוצה.',
       banner_one: 'לקוח אחד דיווח על פגיעה או על צעד משפטי ומחכה לטיפול שלך.', banner: '{n} לקוחות דיווחו על פגיעה או על צעד משפטי ומחכים לטיפול שלך.', go: 'לטיפול',
       link: 'לתגובה המקורית', possible: 'לקוח עם אותו שם. לוודא שזה הוא לפני שפונים:', sure: 'הלקוח זוהה לפי {h}:', h_phone: 'טלפון', h_email: 'מייל', h_order: 'מספר הזמנה',
@@ -7075,8 +7075,8 @@
     };
     const EN = {
       title: 'Exceptional Facebook and Instagram comments', health: '🏥 Health harm reported', legal: '⚖️ Legal step', severe: 'Severe', empty: 'No open cases.',
-      rule: 'What to do: find the customer, give a full refund and make them as happy as possible. You can pass it to the team; the case stays open until it is marked as handled. Do not answer the comment itself. A severe case not handled within 3 days goes to the management.',
-      rule_owner: 'The service manager handles these. You get an email only about a severe case not handled within 3 days.', no_brand: 'Unknown brand',
+      rule: 'What to do: find the customer, give a full refund and make them as happy as possible. You can pass it to the team; the case stays open until it is marked as handled. Do not answer the comment itself.',
+      rule_owner: 'The service manager handles these.', no_brand: 'Unknown brand',
       pass: 'I passed it to the team', passed: 'Passed to the team', copy: 'Copy a message for the team', ask: 'Please give the customer a full refund and make sure they are happy.',
       banner_one: 'One customer reported harm or a legal step and is waiting for you.', banner: '{n} customers reported harm or a legal step and are waiting for you.', go: 'Handle',
       link: 'Original comment', possible: 'A customer with the same name. Make sure it is the same person before writing:', sure: 'Customer identified by {h}:', h_phone: 'phone', h_email: 'email', h_order: 'order number',
