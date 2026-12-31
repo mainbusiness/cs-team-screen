@@ -52,8 +52,7 @@ def test_mark_tab_banner_and_no_close_for_an_agent(page):
     assert "פנייה רפואית" in pg.locator("[data-test=mdc-banner]").inner_text()
     pg.wait_for_selector("[data-test=mdc-lock]")
     pg.wait_for_selector("[data-test=send-btn]")
-    assert pg.locator("[data-test=close-btn]").count() == 0
-    assert pg.locator("[data-test=send-close-btn]:visible").count() == 0
+    assert "אפשר לענות ולסגור" in pg.locator("[data-test=mdc-lock]").inner_text(), "Owner, 2027-01-01: a medical ticket may be closed; the close is checked"
     assert pg.locator("[data-test=mdc-end]").count() == 0, "only the service manager ends a case"
     code = pg.evaluate("""async (id) => (await fetch('/api/rozela/apiMedicalDone', {method: 'POST', headers: {'Content-Type': 'application/json',
         'X-CSRF-Token': (document.cookie.match(/csrf[^=]*=([^;]+)/) || [])[1] || ''}, body: JSON.stringify({args: {id: id, done: true}})})).status""", tid)

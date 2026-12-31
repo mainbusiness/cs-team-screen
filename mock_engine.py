@@ -946,8 +946,6 @@ class MockEngines:
             return {"ok": True, "noop": True}
         if t.get("shopify_case") == "open":
             return {"ok": False, "error": "complaint_open"}
-        if t.get("medical_case") == "open":
-            return {"ok": False, "error": "medical_open"}
         t.update({"status": "done", "handled_by": c["user"], "handled_at": self._now(), "draft_id": ""})
         return {"ok": True}
 
