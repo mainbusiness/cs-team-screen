@@ -36,7 +36,7 @@ TICKET_COLS = ['id', 'status', 'category', 'name', 'email', 'phone', 'channel', 
 WORK = ("agent", "admin")
 READ = ("agent", "admin", "viewer")     # the read-only viewer (the owner 2026-11-09)
 TABLE = {"apiBoot": CS_ROLES, "apiStatus": CS_ROLES, "apiTicket": READ, "apiTicketExtras": READ, "apiTickets": READ,
-         "apiSearch": READ, "apiSaveDraft": WORK, "apiSend": WORK, "apiMarkHandled": WORK, "apiClose": WORK, "apiComplaintDone": ("admin",),
+         "apiSearch": READ, "apiSaveDraft": WORK, "apiSend": WORK, "apiMarkHandled": WORK, "apiClose": WORK, "apiComplaintDone": ("admin",), "apiMedicalDone": ("admin",),
          "apiNote": WORK, "apiKachingCancel": WORK, "apiKachingContract": WORK, "apiKachingAction": WORK, "apiKachingVariants": WORK, "apiOrderEditState": WORK, "apiOrderEdit": WORK,
          "apiSubCancelPreview": WORK, "apiSubCancel": WORK, "apiSubPausePreview": WORK, "apiSubPause": WORK, "apiSubResume": WORK, "apiSubPostpone": WORK, "apiSubDiscountPreview": WORK, "apiSubDiscount": WORK, "apiLinkCustomer": WORK, "apiMergeTickets": WORK,
          "apiAutoCancelList": READ, "apiAutoCancelApprove": WORK,
@@ -946,8 +946,19 @@ class MockEngines:
             return {"ok": True, "noop": True}
         if t.get("shopify_case") == "open":
             return {"ok": False, "error": "complaint_open"}
+        if t.get("medical_case") == "open":
+            return {"ok": False, "error": "medical_open"}
         t.update({"status": "done", "handled_by": c["user"], "handled_at": self._now(), "draft_id": ""})
         return {"ok": True}
+
+    def apiMedicalDone(self, brand, a, c):
+        t = self._find(brand, a.get("id"))
+        if not t:
+            return {"ok": False, "error": "not_found"}
+        t["medical_case"] = "done" if a.get("done") else "open"
+        if a.get("done"):
+            t["status"] = "done"
+        return {"ok": True, "id": t["id"], "done": bool(a.get("done"))}
 
     def apiComplaintDone(self, brand, a, c):
         t = self._find(brand, a.get("id"))
@@ -2017,7 +2028,7 @@ class MockEngines:
         r = dict({k: t[k] for k in SUMMARY_COLS}, v=self.touched[brand].get(t["id"], 0))
         if t.get("channel") == "whatsapp":
             r["wa_send"] = str(t.get("wa_send") or "").split(":")[0]
-        r.update({k: t[k] for k in ("shopify_complaint", "shopify_case") if t.get(k)})      # a customer who complained to Shopify (2026-12-28)
+        r.update({k: t[k] for k in ("shopify_complaint", "shopify_case", "medical_at", "medical_case") if t.get(k)})      # a customer who complained to Shopify (2026-12-28)
         return r
 
     def apiChanges(self, brand, a, c):

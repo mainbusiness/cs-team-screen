@@ -57,7 +57,7 @@ def test_empty_tab_says_so(page):
     pg, base = page
     pg.goto(base + "/cs#/b/rozela/shopify")
     pg.wait_for_selector("#list-pane .empty")
-    assert "אין לקוחות שהתלוננו לשופיפיי" in pg.locator("#list-pane .empty").inner_text()
+    assert "אין פניות רפואיות ואין תלונות לשופיפיי" in pg.locator("#list-pane .empty").inner_text()
 
 
 def _case(pg, tid, st):

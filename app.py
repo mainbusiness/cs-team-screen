@@ -574,7 +574,7 @@ def create_app(overrides=None):
             if failure is not None:
                 return failure
             body = dict(body, args=clean)
-        if (fn == "apiComplaintDone" and not complaints.may_end(u)
+        if (fn in ("apiComplaintDone", "apiMedicalDone") and not complaints.may_end(u)
                 and engine_proxy.authorize(u, str(brand).lower(), fn, ui_lang(u)) is None):      # Owner, 2026-12-28: only the service manager (or the owner) ends a Shopify complaint
             return json_error("forbidden_role", 403)
         t0 = time.perf_counter()

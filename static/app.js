@@ -176,8 +176,11 @@
       rsig_renewal_not_ordered: '״לא הזמנתי״ על חיוב חוזר', rsig_refuses_parcel: 'מסרב לקבל / להחזיר חבילה',
       disp_banner: '⚠️ הלקוח הזכיר הכחשת עסקה / חברת אשראי — יש 72 שעות לזכות, לבטל מנוי או לטפל בלקוח. נשאר: {left} (עד {until})',
       disp_over: '⚠️ הלקוח הזכיר הכחשת עסקה / חברת אשראי — עבר הזמן — לטפל מיד (72 השעות נגמרו ב-{until})',
-      tab_shopify: '🛍️ תלונות לשופיפיי', empty_shopify: 'אין לקוחות שהתלוננו לשופיפיי', shc_row: 'הלקוח התלונן לשופיפיי', shc_done: 'הטיפול הושלם',
+      tab_shopify: '⚕️🛍️ רפואי ושופיפיי', empty_shopify: 'אין פניות רפואיות ואין תלונות לשופיפיי', shc_row: 'הלקוח התלונן לשופיפיי', shc_done: 'הטיפול הושלם',
       shc_st_wait: 'מחכה לתשובה שלנו', shc_st_answered: 'ענינו, עוד לא נסגר', shc_lock: 'אי אפשר לסגור את הפנייה הזאת. היא נשארת כאן עד שמנהלת השירות מסמנת שהטיפול הושלם.', shc_end: '✓ הטיפול הושלם', shc_end_arm: 'ללחוץ שוב לאישור', shc_end_ok: 'הטיפול בתלונה הושלם', shc_back: 'לפתוח שוב את התלונה', shc_back_ok: 'התלונה נפתחה שוב', shc_was: 'הלקוח התלונן עלינו לשופיפיי. הטיפול בתלונה הושלם.',
+      mdc_row: 'פנייה רפואית', mdc_st_wait: 'מחכה לתשובה שלנו', mdc_st_answered: 'ענינו, נציגה ב עוד לא סימנה שהטיפול הושלם',
+      mdc_lock: 'אי אפשר לסגור את הפנייה הזאת. אפשר לענות לה כרגיל. היא נשארת כאן עד שמנהלת השירות מסמנת שהטיפול הושלם.', mdc_end: '✓ הטיפול הושלם', mdc_end_arm: 'ללחוץ שוב לאישור', mdc_end_ok: 'הטיפול בפנייה הרפואית הושלם', mdc_back: 'לפתוח שוב את הפנייה הרפואית', mdc_back_ok: 'הפנייה הרפואית נפתחה שוב', mdc_was: 'הלקוח דיווח על פגיעה אחרי השימוש במוצר. הטיפול הושלם.',
+      mdc_banner: 'הלקוח כתב שקרה לו משהו אחרי השימוש במוצר (דווח ב-{when}). זו פנייה רפואית: לכתוב לו להפסיק את השימוש ולפנות לרופא, לסגור איתו את ההחזר והמנוי, ולא להבטיח או להסביר מה גרם. נציגה ב רואה את הפנייה.',
       shc_banner: 'הלקוח התלונן עלינו לשופיפיי ב-{when}. לטפל בו ראשון, לפתור את הבעיה עד הסוף ולוודא שהוא מרוצה. התשובה נשלחת ישירות אליו.',
       disp_hours: '{n} שעות', disp_lt1: 'פחות משעה', disp_filter: '⚠️ הכחשות עסקה', disp_filter_on: 'להציג רק פניות שהוזכרה בהן הכחשת עסקה', disp_filter_off: 'לחזור לכל הפניות', disp_empty: 'אין פניות פתוחות שהוזכרה בהן הכחשת עסקה או חברת האשראי',
       afs_title: 'ההודעה ל{name} נשלחה. נשאר לטפל:', afs_open: 'פתח את הפנייה', afs_done: 'טיפלתי', afs_chip: 'נשאר לטפל', afs_cancelled: 'המנוי של {name} בוטל אוטומטית',
@@ -552,8 +555,10 @@
       rsig_renewal_not_ordered: '"did not order" a renewal charge', rsig_refuses_parcel: 'refuses the parcel / the return',
       disp_banner: '⚠️ The customer mentioned a chargeback / the credit card company — 72 hours to refund, cancel the subscription or handle the customer. Left: {left} (until {until})',
       disp_over: '⚠️ The customer mentioned a chargeback / the credit card company — time is up — handle now (the 72 hours ended {until})',
-      tab_shopify: '🛍️ Shopify complaints', empty_shopify: 'No customer complained to Shopify', shc_row: 'The customer complained to Shopify', shc_done: 'Case finished',
+      tab_shopify: '⚕️🛍️ Medical and Shopify', empty_shopify: 'No medical cases and no Shopify complaints', shc_row: 'The customer complained to Shopify', shc_done: 'Case finished',
       shc_st_wait: 'Waiting for our reply', shc_st_answered: 'Answered, not finished yet', shc_lock: 'This ticket cannot be closed. It stays here until the service manager marks the case as done.', shc_end: '✓ Case done', shc_end_arm: 'Press again to confirm', shc_end_ok: 'The complaint is marked as done', shc_back: 'Open the complaint again', shc_back_ok: 'The complaint is open again', shc_was: 'This customer complained about us to Shopify. The case is finished.',
+      mdc_row: 'Medical case', mdc_st_wait: 'Waiting for our reply', mdc_st_answered: 'Answered, the service manager has not marked it done', mdc_lock: 'This ticket cannot be closed. You can answer it as usual. It stays here until the service manager marks the case as done.', mdc_end: '✓ Case done', mdc_end_arm: 'Press again to confirm', mdc_end_ok: 'The medical case is marked as done', mdc_back: 'Open the medical case again', mdc_back_ok: 'The medical case is open again', mdc_was: 'The customer reported harm after using the product. The case is finished.',
+      mdc_banner: 'The customer wrote that something happened to them after using the product (reported {when}). This is a medical case: tell them to stop using it and see a doctor, settle the refund and the subscription, and never promise or explain what caused it. The service manager can see this ticket.',
       shc_banner: 'The customer complained about us to Shopify on {when}. Handle this one first, solve the problem completely and make sure they are happy. Your reply goes straight to the customer.',
       disp_hours: '{n} hours', disp_lt1: 'under an hour', disp_filter: '⚠️ Chargeback', disp_filter_on: 'Show only tickets that mention a chargeback', disp_filter_off: 'Back to all tickets', disp_empty: 'No open ticket mentions a chargeback or the credit card company',
       afs_title: 'Your message to {name} was sent. Still to do:', afs_open: 'Open the ticket', afs_done: 'Done', afs_chip: 'Still to do', afs_cancelled: "{name}'s subscription was cancelled automatically",
@@ -1835,8 +1840,12 @@
   // Owner, 2026-12-28: the customer complained about us to SHOPIFY (engine field shopify_complaint, engine/ShopifyComplaint.gs): a tab of their own in every
   // brand, a mark on the row, a banner on the ticket, and the top of the open list. The CASE (engine field shopify_case) stays open after an answer or a close, until
   // the service manager ends it; the finished ones stay in the tab, folded.
-  function shcOpenCase(x) { return !!(x && x.shopify_complaint && x.shopify_case === 'open'); }
-  function shcAt(x) { return x && (shcOpenCase(x) || OPEN.indexOf(x.status) >= 0) ? ms(x.shopify_complaint) || 0 : 0; }
+  // Owner, 2026-12-31: a customer who reports harm after using the product (engine fields medical_at / medical_case, engine/MedicalCase.gs) shares this tab, the top of the
+  // list and the lock: shcOpenCase / shcAt / shcLocked answer for both kinds; the banner and the row mark are the medical ones below.
+  function mdcOpenCase(x) { return !!(x && x.medical_at && x.medical_case === 'open'); }
+  function shcOpenCase(x) { return !!(x && ((x.shopify_complaint && x.shopify_case === 'open') || mdcOpenCase(x))); }
+  function shcAt(x) { return x && (x.shopify_complaint || x.medical_at) && (shcOpenCase(x) || OPEN.indexOf(x.status) >= 0) ? Math.max(ms(x.shopify_complaint) || 0, ms(x.medical_at) || 0) : 0; }
+  function mdcAt(x) { return x && x.medical_at && (mdcOpenCase(x) || OPEN.indexOf(x.status) >= 0) ? ms(x.medical_at) || 0 : 0; }
   function shcLocked(brand, id) { const b = S.boots[brand]; return ((b && b.tickets) || []).some(function (y) { return y.id === id && shcOpenCase(y); }); }
   function shcBanner(x) {
     if (!x.shopify_complaint) return null;
@@ -1855,6 +1864,27 @@
         await afterAction();
       });
       b.setAttribute('data-test', on ? 'shc-end' : 'shc-back');
+      box.append(h('div', { class: 'actions' }, b));
+    }
+    return box;
+  }
+  function mdcBanner(x) {
+    if (!x.medical_at) return null;
+    const mine = !!S.me.social && S.me.is_admin && canWork(), on = mdcOpenCase(x);
+    if (!mdcAt(x) && !mine) return null;
+    const box = mdcAt(x) ? h('div', { class: 'shc-banner mdc-banner', role: 'alert', dir: 'auto', 'data-test': 'mdc-banner' }, h('div', { text: t('mdc_banner', { when: dispUntil(mdcAt(x)).split(',')[0] }) }),
+      on ? h('div', { class: 'shc-lock', 'data-test': 'mdc-lock', text: t('mdc_lock') }) : null) : h('div', { class: 'shc-banner mdc-banner done', dir: 'auto', 'data-test': 'mdc-banner' }, h('div', { text: t('mdc_was') }));
+    if (mine) {
+      const brand = S.brand, b = armed(t(on ? 'mdc_end' : 'mdc_back'), t('mdc_end_arm'), 'small', async function (btn) {
+        btn.disabled = true;
+        let r;
+        try { r = await engine('apiMedicalDone', { id: x.id, done: on }, brand); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+        if (!r.ok) { btn.disabled = false; box.append(h('div', { class: 'err-box small', role: 'alert', text: r.msg || r.error })); return; }
+        ((S.boots[brand] || {}).tickets || []).forEach(function (y) { if (y.id === x.id) { y.medical_case = on ? 'done' : 'open'; if (on) y.status = 'done'; } });
+        toast(t(on ? 'mdc_end_ok' : 'mdc_back_ok'));
+        await afterAction();
+      });
+      b.setAttribute('data-test', on ? 'mdc-end' : 'mdc-back');
       box.append(h('div', { class: 'actions' }, b));
     }
     return box;
@@ -1930,7 +1960,7 @@
     if (tab === 'wa24') return sortRows((b.tickets || []).filter(waWinClosed), 'action');
     if (tab === 'search') return S.search.res;
     if (tab === 'shopify') {
-      const all = (b.tickets || []).filter(function (x) { return !!x.shopify_complaint; });
+      const all = (b.tickets || []).filter(function (x) { return !!x.shopify_complaint || !!x.medical_at; });
       return sortRows(all.filter(shcAt), 'ready').concat(sortRows(all.filter(function (x) { return !shcAt(x); }), 'sent'));
     }
     if (tab === 'sent') return sortRows((b.tickets || []).filter(function (x) { return x.status === 'sent' || x.status === 'wa_queued'; }), 'sent');
@@ -1973,6 +2003,7 @@
     if (ob && (ob.state !== 'ok' || Date.now() - ob.at < 15 * 60000)) chips.unshift(h('span', { class: 'chip ' + Outbox.cls(ob), text: Outbox.label(ob), 'data-test': 'row-outbox', 'data-state': ob.state }));
     if (x.archived) chips.push(h('span', { class: 'chip', text: t('archived') }));
     const inner = [
+      x.medical_at ? h('div', { class: 'shc-row mdc-row' + (mdcAt(x) ? '' : ' done'), 'data-test': 'mdc-row', text: '⚕️ ' + t('mdc_row') + (mdcAt(x) ? ' · ' + t(open ? 'mdc_st_wait' : 'mdc_st_answered') : '') }) : null,
       x.shopify_complaint ? h('div', { class: 'shc-row' + (shcAt(x) ? '' : ' done'), 'data-test': 'shc-row', text: '🛍️ ' + t('shc_row') + (shcAt(x) ? ' · ' + t(open ? 'shc_st_wait' : 'shc_st_answered') : '') }) : null,
       dispEl(x, 'disp-row', 'disp-row'),
       h('div', { class: 'l1' }, h('span', { class: 'name', dir: 'auto', text: x.name || x.email || x.phone || t('no_name') }),
@@ -2557,6 +2588,8 @@
     const shcRow = ((boot() || {}).tickets || []).filter(function (y) { return y.id === x.id; })[0];
     const shcB = shcBanner(Object.assign({}, x, { shopify_complaint: x.shopify_complaint || (shcRow && shcRow.shopify_complaint), shopify_case: x.shopify_case || (shcRow && shcRow.shopify_case) }));
     if (shcB) tp.append(shcB);
+    const mdcB = mdcBanner(Object.assign({}, x, { medical_at: x.medical_at || (shcRow && shcRow.medical_at), medical_case: x.medical_case || (shcRow && shcRow.medical_case) }));
+    if (mdcB) tp.append(mdcB);
     const bt = boot(), lrow = !x.dispute_at && bt ? (bt.tickets || []).filter(function (y) { return y.id === x.id; })[0] : null;   // the engine serves dispute_at on the list row only
     const disp = dispEl(lrow ? Object.assign({}, x, { dispute_at: lrow.dispute_at }) : x, 'disp-banner', 'disp-banner');   // CS request #6: at the top of the ticket
     if (disp) tp.append(disp);
