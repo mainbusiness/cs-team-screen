@@ -61,7 +61,7 @@ import llm
 import owners
 import quality
 
-MACHINE_PATH_RE = re.compile(r"^/api/digest/(outbox|ack|approve|build|record|complaints)$")
+MACHINE_PATH_RE = re.compile(r"^/api/digest/(outbox|ack|approve|build|record|complaints|review-escalations)$")
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 REC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(-e)?$")     # a record: the day run ("2026-12-17") or that day's evening run ("2026-12-17-e")
 BASELINE_DAYS = 7              # the team median every agent is compared with (the owner 2026-12-18: "תסתכל ביחס לאחרים")

@@ -54,3 +54,9 @@ def test_who_and_why_of_a_finding_go_to_the_service_manager_only():
     assert "review_lead" not in agent and agent["review"] == ex["review"] and "review_lead" in ex, "the original is untouched"
     assert review.scrub_extras(ex, True) is ex
     assert review.scrub_extras({"orders": []}, False) == {"orders": []}
+
+
+def test_the_mac_routine_may_reach_the_escalation_route_without_a_session():
+    import digest
+    assert digest.MACHINE_PATH_RE.match("/api/digest/review-escalations")
+    assert not digest.MACHINE_PATH_RE.match("/api/digest/review-escalations/x")
