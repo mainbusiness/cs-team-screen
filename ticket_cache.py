@@ -40,6 +40,8 @@ from flask import g, jsonify, request
 import engine_proxy
 import messages
 import owners
+import review
+import social
 import security
 
 BRAND_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,29}$")
@@ -1117,7 +1119,7 @@ def register(app, d):
             e = cache._entry(brand, tid)
             if not e:
                 return jsonify({"ok": False, "error": "not_cached"})
-            return jsonify(ticket_body(e["full"], cache.meta(brand, e, True)))
+            return jsonify(ticket_body(e["full"], cache.meta(brand, e, True), u))
         fresh = body.get("fresh") is True
         viewer = security.brand_role(u, brand) == "viewer"        # a read-only viewer (or a view-only brand) is neither activity nor presence
         if body.get("open") is True and body.get("revalidate") is not True and not viewer:   # an agent opened it (dashboard activity)
@@ -1132,13 +1134,14 @@ def register(app, d):
                                          top=body.get("open") is True)       # the ticket on the agent's screen: reserved slot
         if not full:
             return jsonify(localized(dict(e or {"ok": False, "error": "server_error"}), d["ui_lang"](u), "apiTicket")), 200
-        out = ticket_body(full, meta)
+        out = ticket_body(full, meta, u)
         if others is not None:
             out["others"] = others
         return jsonify(out)
 
-    def ticket_body(full, meta):
-        return {"ok": True, "ticket": full.get("ticket"), "extras": full.get("extras") or {}, "snapshotAt": full.get("snapshotAt"),
+    def ticket_body(full, meta, u=None):
+        extras = review.scrub_extras(full.get("extras") or {}, bool(u and social.can_see(u.get("username"))))      # who / why / the quotes of a finding: the service manager and the owner only (Owner, 2026-12-31)
+        return {"ok": True, "ticket": full.get("ticket"), "extras": extras, "snapshotAt": full.get("snapshotAt"),
                 "extrasErr": full.get("extrasError"), "cache": meta}
 
     @app.post("/api/<brand>/watch")
@@ -1159,7 +1162,7 @@ def register(app, d):
             return jsonify(dict(localized(dict(e), d["ui_lang"](u), "apiTicket"), others=others))
         if not full:
             return jsonify({"ok": True, "changed": False, "cache": meta, "syncedAge": cache.synced_age(brand), "others": others})
-        return jsonify(dict(ticket_body(full, meta), changed=True, syncedAge=cache.synced_age(brand), others=others))
+        return jsonify(dict(ticket_body(full, meta, u), changed=True, syncedAge=cache.synced_age(brand), others=others))
 
     @app.post("/api/<brand>/result")
     def outbox_result(brand):

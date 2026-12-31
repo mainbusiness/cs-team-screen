@@ -34,6 +34,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 import assistant
 import complaints
+import review
 import attach
 import engine_proxy
 import ticket_cache
@@ -574,7 +575,7 @@ def create_app(overrides=None):
             if failure is not None:
                 return failure
             body = dict(body, args=clean)
-        if (fn in ("apiComplaintDone", "apiMedicalDone") and not complaints.may_end(u)
+        if (fn in ("apiComplaintDone", "apiMedicalDone", "apiReviewDecide") and not complaints.may_end(u)
                 and engine_proxy.authorize(u, str(brand).lower(), fn, ui_lang(u)) is None):      # Owner, 2026-12-28: only the service manager (or the owner) ends a Shopify complaint
             return json_error("forbidden_role", 403)
         t0 = time.perf_counter()
@@ -604,6 +605,8 @@ def create_app(overrides=None):
             app.extensions["cs"]["ticket_cache"].after_settings(str(brand).lower(), body["args"], out)
         if fn == "apiSaveLabArm" and status not in (400, 403, 404) and app.extensions["cs"].get("savelab_forget"):   # Save Lab (2026-11-28): reached the engine (even "unknown"): the next board read asks it
             app.extensions["cs"]["savelab_forget"](str(brand).lower(), out)
+        if fn in ("apiTicketFull", "apiTicketExtras") and isinstance(out, dict) and isinstance(out.get("extras"), dict):
+            out = dict(out, extras=review.scrub_extras(out["extras"], complaints.may_end(u)))      # the findings' who / why: the service manager and the owner only
         return jsonify(out), status
 
     # ---------- user manager ----------

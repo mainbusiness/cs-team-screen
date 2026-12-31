@@ -63,6 +63,10 @@ FN_TABLE = {
     "apiComplaintDone": (ADMIN_ONLY, ("id", "done")),
     # a harm report = a medical case (Owner, 2026-12-31): ended / brought back by the service manager or the owner only (complaints.may_end, app.py)
     "apiMedicalDone": (ADMIN_ONLY, ("id", "done")),
+    # the review of the agents' answers (engine/AgentReview.gs, the owner 2026-12-31): the service manager marks a finding handled / not a problem; the digest reads the open ones
+    "apiReviewDecide": (ADMIN_ONLY, ("id", "kind", "verdict")),
+    "apiReviewOpen": (ADMIN_ONLY, ()),
+    "apiReviewEscalations": (ADMIN_ONLY, ()),
     "apiNote": (WORK_ROLES, ("id", "text")),
     "apiKachingCancel": (WORK_ROLES, ("id", "contractId", "confirm", "reason")),
     # Every other Kaching action (Owner, 2026-10-14): pause, resume, reactivate, skip / unskip / reschedule a billing cycle,
@@ -227,7 +231,7 @@ log = logging.getLogger("cs_screen.engine")
 # Idempotent reads: Apps Script sometimes answers with Google's HTML error page (a few times an hour, often minutes
 # after an engine redeploy). Those are retried; a write is NEVER retried (it may have landed). Timeouts are not
 # retried either: a slow engine would turn into minutes of waiting.
-READ_FNS = frozenset(("apiBoot", "apiChanges", "apiTicket", "apiTicketFull", "apiTicketExtras", "apiTickets", "apiSearch",
+READ_FNS = frozenset(("apiReviewOpen", "apiReviewEscalations", "apiBoot", "apiChanges", "apiTicket", "apiTicketFull", "apiTicketExtras", "apiTickets", "apiSearch",
                       "apiStatus", "apiAutoReplyList", "apiAutoCancelList", "apiKnowledge", "apiCustomerLookup",
                       "apiResult", "apiTicketLite", "apiDayStats", "apiTemplates", "apiAiNotes", "apiWaPhotoGet", "apiWaHistory",
                       "apiKachingContract", "apiKachingVariants", "apiOrderEditState", "apiSubCancelPreview", "apiSubPausePreview", "apiSubDiscountPreview", "apiSaleCandidates", "apiSaleMine", "apiSaleProof", "apiSaleList",
@@ -797,6 +801,9 @@ SCHEMAS = {
     "apiLinkCustomer": lambda r, a: r.get("id") == a.get("id") and "linked" in r and isinstance(r.get("extras"), dict),
     "apiComplaintDone": lambda r, a: r.get("id") == a.get("id") and r.get("done") is a.get("done"),
     "apiMedicalDone": lambda r, a: r.get("id") == a.get("id") and r.get("done") is a.get("done"),
+    "apiReviewDecide": lambda r, a: r.get("id") == a.get("id"),
+    "apiReviewOpen": lambda r, a: isinstance(r.get("items"), list),
+    "apiReviewEscalations": lambda r, a: isinstance(r.get("items"), list),
     "apiMergeTickets": lambda r, a: r.get("id") == a.get("id") and r.get("from") == a.get("from") and isinstance(r.get("threads"), int),
     # never "cancelled" without the read-back verdict for THIS contract
     "apiSubCancel": lambda r, a: isinstance(r.get("verified"), bool) and r.get("contractId") == a.get("contractId"),

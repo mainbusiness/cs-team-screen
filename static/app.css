@@ -1258,6 +1258,14 @@ html[dir=ltr] .sla-card > summary .l::after { content: ' \25B8'; }
 .row .shc-row.mdc-row.done { background: transparent; color: var(--muted); }
 .shc-banner.mdc-banner { background: #0f766e; }
 .shc-banner.mdc-banner .btn { color: #134e4a; }
+.rv-box { border: 1px solid #0f766e; border-radius: 8px; padding: 10px 14px; margin: 0 0 10px; line-height: 1.5; }
+.rv-box .rv-item { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line, #d4d4d8); }
+.rv-box .rv-why, .rv-box .rv-quote { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.rv-box .rv-fix { background: #f1f5f9; border-radius: 6px; padding: 8px 10px; margin-top: 6px; }
+.rv-box .rv-fix-k { font-size: 12.5px; color: var(--muted); }
+.rv-box .rv-fix-t { white-space: pre-wrap; margin: 4px 0; }
+.rv-box .actions { margin-top: 8px; display: flex; gap: 8px; }
+.row .shc-row.rv-row { background: #475569; }
 .shc-banner.mdc-banner.done { background: transparent; color: var(--muted); }
 .shc-banner .btn { background: #fff; color: #4c1d95; border-color: #fff; font-weight: 700; }
 .shc-banner .btn.arm { background: #fde68a; color: #1f2937; }

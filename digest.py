@@ -53,6 +53,7 @@ from datetime import date, datetime, timedelta
 from flask import jsonify, request
 
 import complaints
+import review
 import dashboard
 import digest_gates as G
 import engine_proxy
@@ -603,12 +604,12 @@ def guy_text_ok(text):
     return bad
 
 
-def lihi_text_of(rec, ev=None):
+def lihi_text_of(rec, ev=None, extra=""):
     """ONE SHORT message to Lihi (the owner 2026-12-04: an outgoing message reads like a person typing; no bold, no greeting): a line per agent,
     and where the full drafts are (the board card, with a copy button). She decides what is sent."""
     rows = [(a, False) for a in rec.get("agents") or []] + [(a, True) for a in (ev or {}).get("agents") or []]
     if not rows or not any(a.get("text") for a, _ in rows):
-        return ""
+        return extra or ""          # no drafts that day: the review block (answers that need fixing) still goes, alone
     dd = date.fromisoformat(rec["day"][:10])
     lines = ["ליהי, טיוטות לצוות על %d.%d. לא נשלח להם כלום, את מחליטה מה לשלוח ולמי." % (dd.day, dd.month)]
     for a, night in rows:
@@ -616,7 +617,7 @@ def lihi_text_of(rec, ev=None):
         nm = nm.capitalize() if a.get("lang") == "en" else nm
         lines.append("%s%s: %s" % (nm, " (ערב)" if night else "", agent_line(a, rec.get("team"))))
     lines.append("הנוסחים המלאים עם כפתור העתקה: לוח המנהלים, כרטיס הודעות סוף יום לצוות, תאריך %d.%d." % (dd.day, dd.month))
-    return "\n".join(lines)
+    return "\n".join(lines) + (("\n\n" + extra) if extra else "")
 
 
 def shabbat_hold(ts):
@@ -771,7 +772,11 @@ def register(app, d):
                             a["checked_at"] = t
                 if ev:
                     ds.mutate(day + "-e", lambda _old: ev)
-                lt = lihi_text_of(rec, ev)
+                try:      # the answers that need fixing (engine/AgentReview.gs) travel INSIDE this message: best effort, never a reason to hold it
+                    rv_text, _n = review.collect(builder.engine, sorted(d["engines"]))
+                except Exception:                      # noqa: BLE001
+                    rv_text = ""
+                lt = lihi_text_of(rec, ev, rv_text)
                 if lt:
                     rec["messages"].append({"id": "%s:lihi" % day, "to_kind": "lihi", "to_user": "lihi", "text": lt, "state": "pending"})
             out = []
@@ -917,6 +922,14 @@ def register(app, d):
             return deny()
         body = request.get_json(silent=True) or {}
         return no_store(jsonify(complaints.collect(builder.engine, sorted(d["engines"]), d["store"].all(), now(), body.get("partial") is True)))
+
+    @app.post("/api/digest/review-escalations")
+    def m_review_escalations():
+        """Machine, read-only: medical findings still open 24 hours after they were found (Owner, 2026-12-31). The Mac routine writes ONE line each to the HQ inbox:
+        no WhatsApp, no mail. Nothing else here is a notification."""
+        if not machine_ok():
+            return deny()
+        return no_store(jsonify({"ok": True, "items": review.escalations(builder.engine, sorted(d["engines"]))}))
 
     @app.post("/api/digest/build")
     def m_build():

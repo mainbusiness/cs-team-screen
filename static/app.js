@@ -178,6 +178,7 @@
       disp_over: '⚠️ הלקוח הזכיר הכחשת עסקה / חברת אשראי — עבר הזמן — לטפל מיד (72 השעות נגמרו ב-{until})',
       tab_shopify: '⚕️🛍️ רפואי ושופיפיי', empty_shopify: 'אין פניות רפואיות ואין תלונות לשופיפיי', shc_row: 'הלקוח התלונן לשופיפיי', shc_done: 'הטיפול הושלם',
       shc_st_wait: 'מחכה לתשובה שלנו', shc_st_answered: 'ענינו, עוד לא נסגר', shc_lock: 'אי אפשר לסגור את הפנייה הזאת. היא נשארת כאן עד שמנהלת השירות מסמנת שהטיפול הושלם.', shc_end: '✓ הטיפול הושלם', shc_end_arm: 'ללחוץ שוב לאישור', shc_end_ok: 'הטיפול בתלונה הושלם', shc_back: 'לפתוח שוב את התלונה', shc_back_ok: 'התלונה נפתחה שוב', shc_was: 'הלקוח התלונן עלינו לשופיפיי. הטיפול בתלונה הושלם.',
+      rv_title: 'יש מה להשלים במענה', rv_todo: 'מה לעשות', rv_fix: 'תשובה מוכנה. אפשר להעתיק אותה לתיבת התשובה ולשלוח כרגיל', rv_why: 'מה קרה', rv_cause_system: 'הטיוטה האוטומטית של המערכת כתבה את זה, והנציג שלח אותה כמו שהיא.', rv_handled: '✓ טופל', rv_np: 'זו לא בעיה', rv_np_arm: 'ללחוץ שוב לאישור', rv_done_ok: 'סומן שטופל', rv_np_ok: 'נשמר: לא נציג את זה שוב', rv_row: 'יש מה להשלים במענה', rv_q_c: 'הלקוח כתב', rv_q_u: 'ענינו',
       mdc_row: 'פנייה רפואית', mdc_st_wait: 'מחכה לתשובה שלנו', mdc_st_answered: 'ענינו, נציגה ב עוד לא סימנה שהטיפול הושלם',
       mdc_lock: 'אי אפשר לסגור את הפנייה הזאת. אפשר לענות לה כרגיל. היא נשארת כאן עד שמנהלת השירות מסמנת שהטיפול הושלם.', mdc_end: '✓ הטיפול הושלם', mdc_end_arm: 'ללחוץ שוב לאישור', mdc_end_ok: 'הטיפול בפנייה הרפואית הושלם', mdc_back: 'לפתוח שוב את הפנייה הרפואית', mdc_back_ok: 'הפנייה הרפואית נפתחה שוב', mdc_was: 'הלקוח דיווח על פגיעה אחרי השימוש במוצר. הטיפול הושלם.',
       mdc_banner: 'הלקוח כתב שקרה לו משהו אחרי השימוש במוצר (דווח ב-{when}). זו פנייה רפואית: לכתוב לו להפסיק את השימוש ולפנות לרופא, לסגור איתו את ההחזר והמנוי, ולא להבטיח או להסביר מה גרם. נציגה ב רואה את הפנייה.',
@@ -557,6 +558,7 @@
       disp_over: '⚠️ The customer mentioned a chargeback / the credit card company — time is up — handle now (the 72 hours ended {until})',
       tab_shopify: '⚕️🛍️ Medical and Shopify', empty_shopify: 'No medical cases and no Shopify complaints', shc_row: 'The customer complained to Shopify', shc_done: 'Case finished',
       shc_st_wait: 'Waiting for our reply', shc_st_answered: 'Answered, not finished yet', shc_lock: 'This ticket cannot be closed. It stays here until the service manager marks the case as done.', shc_end: '✓ Case done', shc_end_arm: 'Press again to confirm', shc_end_ok: 'The complaint is marked as done', shc_back: 'Open the complaint again', shc_back_ok: 'The complaint is open again', shc_was: 'This customer complained about us to Shopify. The case is finished.',
+      rv_title: 'Something to add to the answer', rv_todo: 'What to do', rv_fix: 'A ready reply. Copy it into the reply box and send as usual', rv_why: 'What happened', rv_cause_system: 'The system\'s own draft wrote this and it was sent as it was.', rv_handled: '✓ Handled', rv_np: 'Not a problem', rv_np_arm: 'Press again to confirm', rv_done_ok: 'Marked as handled', rv_np_ok: 'Saved: it will not be shown again', rv_row: 'Something to add to the answer', rv_q_c: 'The customer wrote', rv_q_u: 'We answered',
       mdc_row: 'Medical case', mdc_st_wait: 'Waiting for our reply', mdc_st_answered: 'Answered, the service manager has not marked it done', mdc_lock: 'This ticket cannot be closed. You can answer it as usual. It stays here until the service manager marks the case as done.', mdc_end: '✓ Case done', mdc_end_arm: 'Press again to confirm', mdc_end_ok: 'The medical case is marked as done', mdc_back: 'Open the medical case again', mdc_back_ok: 'The medical case is open again', mdc_was: 'The customer reported harm after using the product. The case is finished.',
       mdc_banner: 'The customer wrote that something happened to them after using the product (reported {when}). This is a medical case: tell them to stop using it and see a doctor, settle the refund and the subscription, and never promise or explain what caused it. The service manager can see this ticket.',
       shc_banner: 'The customer complained about us to Shopify on {when}. Handle this one first, solve the problem completely and make sure they are happy. Your reply goes straight to the customer.',
@@ -1889,6 +1891,47 @@
     }
     return box;
   }
+  // Owner, 2026-12-31 (phase 2): the system watches the answers on the important tickets (engine/AgentReview.gs). An agent sees only WHAT TO DO and a ready reply on the
+  // ticket (extras.review); the service manager and the owner also see what happened and who wrote it (extras.review_lead, which the server never sends to anyone else).
+  function rvLead() { return !!S.me.social && S.me.is_admin && canWork(); }
+  function reviewPanel(x, ex) {
+    const items = (ex && ex.review) || [];
+    if (!items.length) return null;
+    const lead = rvLead(), why = {};
+    ((ex && ex.review_lead) || []).forEach(function (l) { why[l.k] = l; });
+    const brand = S.brand, medical = !!x.medical_at || ((ex.review_lead || []).some(function (l) { return l.medical; }));
+    const box = h('div', { class: 'rv-box', role: 'note', dir: 'auto', 'data-test': 'rv-box' }, h('b', { text: t('rv_title') }));
+    items.forEach(function (it) {
+      const w = why[it.k];
+      const row = h('div', { class: 'rv-item', 'data-test': 'rv-item', 'data-kind': it.k }, h('div', { class: 'rv-todo' }, h('b', { text: t('rv_todo') + ': ' }), it.todo));
+      if (lead && w) {
+        row.append(h('div', { class: 'rv-why', 'data-test': 'rv-why' }, h('b', { text: t('rv_why') + ': ' }), w.why, w.cause === 'system' ? ' ' + t('rv_cause_system') : ''));
+        if (w.q && w.q.c) row.append(h('div', { class: 'rv-quote' }, h('b', { text: t('rv_q_c') + ': ' }), '«' + w.q.c + '»'));
+        if (w.q && w.q.u) row.append(h('div', { class: 'rv-quote' }, h('b', { text: t('rv_q_u') + ': ' }), '«' + w.q.u + '»'));
+      }
+      if (it.fix) row.append(h('div', { class: 'rv-fix', 'data-test': 'rv-fix' }, h('div', { class: 'rv-fix-k', text: t('rv_fix') }), h('div', { class: 'rv-fix-t', dir: 'auto', text: it.fix }), copyBtn(it.fix)));
+      if (lead) {
+        const acts = h('div', { class: 'actions' });
+        const decide = function (verdict, okKey) {
+          return async function (btn) {
+            btn.disabled = true;
+            let r;
+            try { r = await engine('apiReviewDecide', { id: x.id, kind: it.k, verdict: verdict }, brand); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+            if (!r.ok) { btn.disabled = false; row.append(h('div', { class: 'err-box small', role: 'alert', text: r.msg || r.error })); return; }
+            toast(t(okKey));
+            await afterAction();
+          };
+        };
+        if (!medical) { const b1 = armed(t('rv_handled'), t('rv_np_arm'), 'small', decide('handled', 'rv_done_ok')); b1.setAttribute('data-test', 'rv-handled'); acts.append(b1); }   // a medical case ends with its one done action
+        const b2 = armed(t('rv_np'), t('rv_np_arm'), 'small ghost', decide('not_problem', 'rv_np_ok'));
+        b2.setAttribute('data-test', 'rv-not-problem');
+        acts.append(b2);
+        row.append(acts);
+      }
+      box.append(row);
+    });
+    return box;
+  }
   function dispEnd(x) { const a = dispAt(x); return a ? a + DISP_MS : 0; }
   // Owner, 2026-12-14: "אמריקן אקספרס פלוס אנשים שהם מאיימים בהכחשה או לפנות לבנק יהיו למעלה ... אחרי זה ... המילים הכי גדולות שאנשים עושים לפני שהם מכחישים".
   // Amex = the engine's `amex` field (paid with American Express: no dispute alerts) or the 🔴 marker; the risk words = the engine's `risk_sig` (tier A of the
@@ -2003,6 +2046,7 @@
     if (ob && (ob.state !== 'ok' || Date.now() - ob.at < 15 * 60000)) chips.unshift(h('span', { class: 'chip ' + Outbox.cls(ob), text: Outbox.label(ob), 'data-test': 'row-outbox', 'data-state': ob.state }));
     if (x.archived) chips.push(h('span', { class: 'chip', text: t('archived') }));
     const inner = [
+      x.review_n > 0 && rvLead() ? h('div', { class: 'shc-row rv-row', 'data-test': 'rv-row', text: '🔎 ' + t('rv_row') }) : null,
       x.medical_at ? h('div', { class: 'shc-row mdc-row' + (mdcAt(x) ? '' : ' done'), 'data-test': 'mdc-row', text: '⚕️ ' + t('mdc_row') + (mdcAt(x) ? ' · ' + t(open ? 'mdc_st_wait' : 'mdc_st_answered') : '') }) : null,
       x.shopify_complaint ? h('div', { class: 'shc-row' + (shcAt(x) ? '' : ' done'), 'data-test': 'shc-row', text: '🛍️ ' + t('shc_row') + (shcAt(x) ? ' · ' + t(open ? 'shc_st_wait' : 'shc_st_answered') : '') }) : null,
       dispEl(x, 'disp-row', 'disp-row'),
@@ -2590,6 +2634,8 @@
     if (shcB) tp.append(shcB);
     const mdcB = mdcBanner(Object.assign({}, x, { medical_at: x.medical_at || (shcRow && shcRow.medical_at), medical_case: x.medical_case || (shcRow && shcRow.medical_case) }));
     if (mdcB) tp.append(mdcB);
+    const rvB = reviewPanel(Object.assign({}, x, { medical_at: x.medical_at || (shcRow && shcRow.medical_at) }), ex);
+    if (rvB) tp.append(rvB);
     const bt = boot(), lrow = !x.dispute_at && bt ? (bt.tickets || []).filter(function (y) { return y.id === x.id; })[0] : null;   // the engine serves dispute_at on the list row only
     const disp = dispEl(lrow ? Object.assign({}, x, { dispute_at: lrow.dispute_at }) : x, 'disp-banner', 'disp-banner');   // CS request #6: at the top of the ticket
     if (disp) tp.append(disp);
