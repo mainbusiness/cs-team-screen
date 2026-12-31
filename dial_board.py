@@ -37,9 +37,11 @@ def brief(x):
         if _num(x.get(k)) is not None:
             o[k] = int(x[k])
     # third engine pass (2027-01-01): the level is on Shopify's rolling 90 days; the last 30 days are the trend and the early alarm only.
-    # An engine before it sends none of these and measured 30 days.
+    # The window is shown only when the engine states it: apiBoot.dial (ddBrief_) carries no window_days even on the 90-day engine, so a
+    # default would label 90-day numbers "30 days" (live 2027-01-01, a manager who is not admin).
     w = x.get("window_days")
-    o["window_days"] = int(w) if isinstance(w, int) and not isinstance(w, bool) and 1 <= w <= 365 else 30
+    if isinstance(w, int) and not isinstance(w, bool) and 1 <= w <= 365:
+        o["window_days"] = w
     w30 = x.get("w30")
     if isinstance(w30, dict) and (_num(w30.get("total_pct")) is not None or _num(w30.get("fraud_pct")) is not None):
         o["w30"] = {"total_pct": _num(w30.get("total_pct")), "fraud_pct": _num(w30.get("fraud_pct"))}

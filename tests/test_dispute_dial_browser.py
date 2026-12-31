@@ -67,7 +67,7 @@ def test_the_managers_board_shows_the_dial_per_brand_with_segments_and_risk_tick
         assert segs == sorted(["חיוב שני 2 (1⏰)", "אמקס 1 (1⏰)", "הזמנה שנייה 1", "סיכון הכחשה 1"]), segs    # charge2 + seg_charge2 = one chip
         # celesta: the level from the brand's own list copy even when the segments job fails - said in words, never an empty space
         cel = pg.locator("[data-test=dial-brand][data-brand=celesta]")
-        assert cel.locator("[data-test=dial-nums]").inner_text() == "הכחשות 0.71% · הונאה 0.53% (90 יום)"
+        assert cel.locator("[data-test=dial-nums]").inner_text() == "הכחשות 0.71% · הונאה 0.53%"    # the list copy states no window: none is guessed
         pg.wait_for_selector("[data-test=dial-brand][data-brand=celesta] [data-test=dial-top-err]", timeout=20000)
         assert "אין עכשיו פניות פתוחות" in cel.locator("[data-test=dial-risk]").inner_text()
         # the folded row: the worst level and the open risk tickets
@@ -90,10 +90,12 @@ def test_a_manager_who_is_not_admin_sees_the_level_and_tickets_but_never_trigger
         assert r.status == 200
         j = r.json()
         assert j["brands"]["rozela"]["dial"]["level"] == 2 and j["brands"]["rozela"]["top"] is None and j["brands"]["rozela"]["top_state"] == "no_access"
-        assert j["brands"]["rozela"]["dial"]["window_days"] == 90 and j["brands"]["rozela"]["risk"]["open"] == 4
+        assert "window_days" not in j["brands"]["rozela"]["dial"] and j["brands"]["rozela"]["risk"]["open"] == 4      # like the live apiBoot.dial
         pg.goto(base + "/cs#/dash")
         pg.wait_for_selector("[data-test=dial-brand][data-brand=rozela]")
         assert pg.locator("[data-test=dial-top-row], [data-test=dial-top-wait], [data-test=dial-top-err]").count() == 0
+        assert pg.inner_text("[data-test=dial-brand][data-brand=rozela] [data-test=dial-nums]") == "הכחשות 0.67% · הונאה 0.28%"   # no guessed window
+        assert "יום" not in pg.inner_text("[data-test=dial-def]").split(".")[0]
         assert not pg.errors, pg.errors
 
 

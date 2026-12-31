@@ -9361,19 +9361,19 @@
     const DL = LANG === 'en' ? {
       lvl: ['Green', 'Yellow', 'Orange', 'Red'], mean: ['Normal. Flexibility only for at-risk customers', 'Alert only. Flexibility only for at-risk customers',
         'Loosened for everyone: no save, refund without return', 'Refund and cancel for everyone who asks'],
-      nums: 'disputes {t}% · fraud {f}% ({w} days)', w30: 'last 30 days: {t}% · {f}%', trend: { up: 'rising', down: 'falling', flat: 'steady' },
+      nums: 'disputes {t}% · fraud {f}%', win: ' ({w} days)', defWin: ' in the last {w} days', w30: 'last 30 days: {t}% · {f}%', trend: { up: 'rising', down: 'falling', flat: 'steady' },
       alarm: 'Early alarm: the last 30 days are a full level higher (alert only)', at: 'checked {d}', stale: 'checked {d} (old)', none: 'No check yet: {b}',
       risk: 'At-risk customers now: {n} open', late: 'over {h} h without an answer: {n}', risk0: 'No open tickets of at-risk customers now',
       top: 'Where the disputes are (monthly model)', topRow: '{o}% of orders · {x}% of disputes', topWait: 'loading the segments…', topErr: 'The segments did not load. Trying again in a few minutes.',
-      def: 'Out of Shopify Payments orders in the last {w} days. Red from 0.8% disputes or 0.6% fraud, orange from 0.5% / 0.35%, yellow from 0.3% / 0.2%. Checked every Sunday.',
+      def: 'Out of Shopify Payments orders{win}. Red from 0.8% disputes or 0.6% fraud, orange from 0.5% / 0.35%, yellow from 0.3% / 0.2%. Checked every Sunday.',
       always: 'Always on for at-risk customers: refund without return, cancel at once, no save offer.', err: 'The chargeback risk did not load', sum: '{i} {l} in {n} brands', sumOne: '{i} {l}', sumRisk: '{n} at risk open'
     } : {
       lvl: ['ירוק', 'צהוב', 'כתום', 'אדום'], mean: ['רגיל. גמישות רק ללקוחות בסיכון', 'התראה בלבד. גמישות רק ללקוחות בסיכון', 'הקלה לכולם: בלי שימור, החזר בלי החזרה', 'החזר וביטול לכל מי שמבקש'],
-      nums: 'הכחשות {t}% · הונאה {f}% ({w} יום)', w30: '30 הימים האחרונים: {t}% · {f}%', trend: { up: 'עולה', down: 'יורד', flat: 'יציב' },
+      nums: 'הכחשות {t}% · הונאה {f}%', win: ' ({w} יום)', defWin: ' ב-{w} הימים האחרונים', w30: '30 הימים האחרונים: {t}% · {f}%', trend: { up: 'עולה', down: 'יורד', flat: 'יציב' },
       alarm: 'אזעקה מוקדמת: 30 הימים האחרונים ברמה אחת מעל (התראה בלבד)', at: 'נבדק {d}', stale: 'נבדק {d} (בדיקה ישנה)', none: 'עוד אין בדיקה: {b}',
       risk: 'לקוחות בסיכון עכשיו: {n} פתוחות', late: 'מעל {h} שעות בלי מענה: {n}', risk0: 'אין עכשיו פניות פתוחות של לקוחות בסיכון',
       top: 'איפה ההכחשות (מודל חודשי)', topRow: '{o}% מההזמנות · {x}% מההכחשות', topWait: 'טוען את הסגמנטים…', topErr: 'הסגמנטים לא נטענו. ננסה שוב בעוד כמה דקות.',
-      def: 'מתוך הזמנות Shopify Payments ב-{w} הימים האחרונים. אדום מ-0.8% הכחשות או מ-0.6% הונאה, כתום מ-0.5% או 0.35%, צהוב מ-0.3% או 0.2%. נבדק כל יום ראשון.',
+      def: 'מתוך הזמנות Shopify Payments{win}. אדום מ-0.8% הכחשות או מ-0.6% הונאה, כתום מ-0.5% או 0.35%, צהוב מ-0.3% או 0.2%. נבדק כל יום ראשון.',
       always: 'תמיד פעיל ללקוחות בסיכון: החזר בלי החזרה, ביטול מיד, בלי הצעת שימור.', err: 'סיכון ההכחשות לא נטען', sum: '{i} {l} ב-{n} מותגים', sumOne: '{i} {l}', sumRisk: '{n} בסיכון פתוחות'
     };
     const DIAL_IC = ['🟢', '🟡', '🟠', '🔴'];
@@ -9414,7 +9414,7 @@
       row.append(h('div', { class: 'dial-head' },
         h('b', { class: 'dial-name' }, h('bdi', { text: brandName(b) })),
         h('span', { class: 'dial-lvl', 'data-test': 'dial-level', text: DIAL_IC[d.level] + ' ' + DL.lvl[d.level] }),
-        h('span', { class: 'dial-nums', 'data-test': 'dial-nums', dir: LANG === 'en' ? 'ltr' : 'rtl', text: dl('nums', { t: dlPct(d.total_pct), f: dlPct(d.fraud_pct), w: d.window_days || 30 }) }),
+        h('span', { class: 'dial-nums', 'data-test': 'dial-nums', dir: LANG === 'en' ? 'ltr' : 'rtl', text: dl('nums', { t: dlPct(d.total_pct), f: dlPct(d.fraud_pct) }) + (d.window_days ? dl('win', { w: d.window_days }) : '') }),
         h('span', { class: 'muted small' + (d.stale ? ' dial-stale' : ''), 'data-test': 'dial-at', text: dl(d.stale ? 'stale' : 'at', { d: dlDay(d.at) }) })));
       row.append(h('div', { class: 'dial-mean', 'data-test': 'dial-mean', text: DL.mean[d.level] }));
       if (d.w30 || d.trend) row.append(h('div', { class: 'muted small', 'data-test': 'dial-w30', dir: LANG === 'en' ? 'ltr' : 'rtl',
@@ -9460,8 +9460,8 @@
         else none.push(brandName(b));
       });
       if (none.length) dial.el.append(h('div', { class: 'muted small', 'data-test': 'dial-none', text: dl('none', { b: none.join(', ') }) }));
-      const win = Object.keys(x.brands || {}).map(function (b) { return x.brands[b].dial && x.brands[b].dial.window_days; }).filter(Boolean)[0] || 30;
-      dial.el.append(h('div', { class: 'muted small dial-def', 'data-test': 'dial-def', text: dl('def', { w: win }) + ' ' + DL.always }));
+      const win = Object.keys(x.brands || {}).map(function (b) { return x.brands[b].dial && x.brands[b].dial.window_days; }).filter(Boolean)[0];
+      dial.el.append(h('div', { class: 'muted small dial-def', 'data-test': 'dial-def', text: dl('def', { win: win ? dl('defWin', { w: win }) : '' }) + ' ' + DL.always }));
     }
 
     function liveStrip() {

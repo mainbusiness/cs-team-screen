@@ -40,11 +40,11 @@ def test_clean_top_merges_the_same_orders_under_two_names_and_keeps_the_order():
 
 def test_brief_takes_the_engine_level_and_refuses_anything_else():
     b = dial_board.brief({"level": 3, "name": "red", "total_pct": 0.87, "fraud_pct": 0.25, "at": "2026-12-31T19:14:21.000Z", "stale": False, "orders": 6773})
-    assert b == {"level": 3, "total_pct": 0.87, "fraud_pct": 0.25, "at": "2026-12-31", "stale": False, "orders": 6773, "window_days": 30}
+    assert b == {"level": 3, "total_pct": 0.87, "fraud_pct": 0.25, "at": "2026-12-31", "stale": False, "orders": 6773}
     for bad in (None, {}, {"level": 3}, {"level": 4, "at": "x"}, {"level": True, "at": "x"}, {"level": "3", "at": "x"}, {"ok": True, "skipped": "no_subscriptions"}):
         assert dial_board.brief(bad) is None, bad
     assert dial_board.brief({"level": 1, "at": "2027-01-01", "total_pct": float("nan")})["total_pct"] is None
-    assert b["window_days"] == 30 and "w30" not in b and "alarm" not in b                   # an engine before the third pass measured 30 days
+    assert "window_days" not in b and "w30" not in b and "alarm" not in b                   # never a guessed window (apiBoot.dial carries none)
 
 
 def test_brief_carries_the_third_pass_window_trend_and_alarm():
@@ -52,7 +52,7 @@ def test_brief_carries_the_third_pass_window_trend_and_alarm():
                           "w30": {"total_pct": 0.871, "fraud_pct": 0.251, "orders": 6773}, "trend": "up", "trend_he": "עולה", "alarm": True})
     assert b["window_days"] == 90 and b["w30"] == {"total_pct": 0.871, "fraud_pct": 0.251} and b["trend"] == "up" and b["alarm"] is True
     junk = dial_board.brief({"level": 2, "at": "x", "window_days": "90", "w30": "x", "trend": "<b>", "alarm": 0})
-    assert junk["window_days"] == 30 and "w30" not in junk and "trend" not in junk and junk["alarm"] is False
+    assert "window_days" not in junk and "w30" not in junk and "trend" not in junk and junk["alarm"] is False
 
 
 def test_the_admin_job_is_server_only_and_only_dialboard():

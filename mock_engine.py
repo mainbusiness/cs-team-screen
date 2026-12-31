@@ -759,8 +759,7 @@ class MockEngines:
 
     def _dial_brief(self, brand):
         b = self.MOCK_DIAL_BOARD.get(brand) if self._dial_on() else None
-        return {"level": b["level"], "name": b["name"], "total_pct": b["total_pct"], "fraud_pct": b["fraud_pct"], "at": b["at"][:10], "stale": b["stale"],
-                "window_days": b["window_days"]} if b else None
+        return {"level": b["level"], "name": b["name"], "total_pct": b["total_pct"], "fraud_pct": b["fraud_pct"], "at": b["at"][:10], "stale": b["stale"]} if b else None
 
     def apiAdminRun(self, brand, a, c):
         """Only the read job the screen's server may ask (engine_proxy.INTERNAL_ADMIN_JOBS). MOCK_DIAL_FAIL=<brand> -> that brand's job fails."""
