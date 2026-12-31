@@ -1283,8 +1283,7 @@ def register(app, d):
         rows = rows_for(u, brands)                           # first: a brand nobody opened yet gets its one shared list read (and its apiBoot)
         out = {}
         for b in brands:
-            o = {"dial": dial_board.brief(cache.cached_boot_value(b, "dial")), "risk": dial_board.risk_counts(rows.get(b) or [], now),
-                 "top": None, "top_state": "no_access"}
+            o = {"dial": dial_board.brief(cache.cached_boot_value(b, "dial")), "top": None, "top_state": "no_access"}
             if engine_proxy.authorize(u, b, "apiAdminRun", "he", internal=True) is None:
                 s = dial_for(u, b, now)
                 data = s.get("data")
@@ -1297,8 +1296,9 @@ def register(app, d):
                     o["score_at"] = str(data.get("score_at") or "")[:10]
                 else:
                     o["top_state"] = "loading" if s.get("busy") else "error"
+            o["risk"] = dial_board.risk_counts(rows.get(b) or [], bool(o["dial"] and o["dial"].get("sla")))   # late = the engine's flag, only with its SLA
             out[b] = o
-        return jsonify({"ok": True, "sla_hours": dial_board.SLA_H, "top_n": dial_board.TOP_N, "brands": out})
+        return jsonify({"ok": True, "top_n": dial_board.TOP_N, "brands": out})
 
     live_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="cs-dash-live")
 

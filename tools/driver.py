@@ -287,16 +287,27 @@ _DIAL_HE = {"green": "ירוק", "yellow": "צהוב (התראה בלבד)", "or
 
 
 def _dial_lines(dd):
-    """DISPUTE DIAL (Owner, 2027-01-01): the brand's level, the two ratios, and the top risk segments with lift and n (monthly model)."""
+    """DISPUTE DIAL (Owner, 2027-01-01) in the Sunday report: the level, both ratios with the engine's own window, the last 30 days + trend + early alarm,
+    and the top risk segments as "X% of orders, Y% of disputes" - segment names in spoken Hebrew from dial_board.seg_label_he (the board uses the
+    same copy). No lift / n / intervals and no arrows (Guy: short spoken Hebrew)."""
     if not dd or dd.get("skipped") or not dd.get("at"):
         return []
-    out = ["דיאל הכחשות: %s · סה״כ %s%% (%d מתוך %d הזמנות, 30 יום) · הונאה %s%% (%d)%s" % (
-        _DIAL_HE.get(dd.get("name"), dd.get("name")), dd.get("total_pct"), dd.get("disputes", 0), dd.get("orders", 0), dd.get("fraud_pct"), dd.get("fraud", 0),
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))      # team_screen/: dial_board lives next to the app
+    import dial_board
+    w = dd.get("window_days")
+    win = (", %d יום" % w) if isinstance(w, int) and not isinstance(w, bool) and w > 0 else ""
+    out = ["סיכון הכחשות: %s · הכחשות %s%% (%d מתוך %d הזמנות%s) · הונאה %s%% (%d)%s" % (
+        _DIAL_HE.get(dd.get("name"), dd.get("name")), dd.get("total_pct"), dd.get("disputes", 0), dd.get("orders", 0), win, dd.get("fraud_pct"), dd.get("fraud", 0),
         " · הנתון ישן" if dd.get("stale") else "")]
-    out.append("  גמישות ללקוחות בסיכון פעילה תמיד בכל רמה (אמקס · CAL · סגמנטים בסיכון · מילות הכחשה · חיוב שני · לא ידע שזה מנוי)")
-    for s in (dd.get("top") or [])[:5]:
-        out.append("  סגמנט בסיכון: %s · n=%s · שיעור %s%% [%s-%s] · lift x%s · %s%% מההזמנות → %s%% מהאירועים" % (
-            s.get("label"), s.get("n"), s.get("rate_pct"), (s.get("ci_pct") or ["?", "?"])[0], (s.get("ci_pct") or ["?", "?"])[1], s.get("lift"), s.get("share_orders_pct"), s.get("share_harm_pct")))
+    w30 = dd.get("w30") if isinstance(dd.get("w30"), dict) else None
+    if w30:
+        out.append("  30 הימים האחרונים: הכחשות %s%% · הונאה %s%%%s" % (w30.get("total_pct"), w30.get("fraud_pct"),
+                                                                 (" · מגמה " + dd["trend_he"]) if dd.get("trend_he") else ""))
+    if dd.get("alarm"):
+        out.append("  אזעקה מוקדמת: 30 הימים האחרונים ברמה אחת מעל (התראה בלבד)")
+    out.append("  גמישות ללקוחות בסיכון פעילה תמיד בכל רמה (אמקס · ויזה כאל · סגמנטים בסיכון · מילות הכחשה · חיוב שני · לא ידע שזה מנוי)")
+    for t in dial_board.clean_top(dd.get("top"), 5):
+        out.append("  איפה ההכחשות: %s: %s%% מההזמנות, %s%% מההכחשות" % (t["label_he"], round(t["share_orders_pct"]), round(t["share_harm_pct"])))
     return out
 
 

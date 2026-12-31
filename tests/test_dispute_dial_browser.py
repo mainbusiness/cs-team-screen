@@ -17,7 +17,15 @@ BAD = ("undefined", "null", "NaN", "{", "YELLOW", "ORANGE", "RED", "cs never", "
 
 @pytest.fixture
 def srv():
-    base, pwd, proc = start(users=USERS, extra_env={"MOCK_DIAL": "1", "MOCK_RISK": "1", "MOCK_DIAL_FAIL": "celesta"})
+    base, pwd, proc = start(users=USERS, extra_env={"MOCK_DIAL": "1", "MOCK_RISK": "1", "MOCK_DIAL_FAIL": "celesta", "MOCK_DIAL_SLA": "1"})
+    yield base, pwd
+    proc.terminate()
+
+
+@pytest.fixture
+def srv_no_sla():
+    """Today's engine: no dial.sla and no risk_late yet."""
+    base, pwd, proc = start(users=USERS, extra_env={"MOCK_DIAL": "1", "MOCK_RISK": "1"})
     yield base, pwd
     proc.terminate()
 
@@ -62,7 +70,8 @@ def test_the_managers_board_shows_the_dial_per_brand_with_segments_and_risk_tick
                         "לא פנו לשירות + כרטיס ישראלי: 55% מההזמנות · 90% מההכחשות",          # the same orders under two names = one row
                         "כרטיס אשראי + הזמנה שנייה של הלקוח: 18% מההזמנות · 49% מההכחשות"], tops
         risk = roz.locator("[data-test=dial-risk]").inner_text()
-        assert "לקוחות בסיכון עכשיו: 4 פתוחות" in risk and "מעל 24 שעות בלי מענה: 1" in risk, risk
+        assert "לקוחות בסיכון עכשיו: 4 פתוחות" in risk and "מעל 3 שעות עבודה בלי מענה: 1" in risk, risk      # the engine's SLA + flag
+        assert roz.locator("[data-test=dial-shift]").inner_text() == "שעות עבודה: א׳-ה׳ 09:00-23:00, ו׳ 09:00-14:00"
         segs = sorted(e.inner_text() for e in roz.locator("[data-test=dial-seg]").all())
         assert segs == sorted(["חיוב שני 2 (1⏰)", "אמקס 1 (1⏰)", "הזמנה שנייה 1", "סיכון הכחשה 1"]), segs    # charge2 + seg_charge2 = one chip
         # celesta: the level from the brand's own list copy even when the segments job fails - said in words, never an empty space
@@ -96,6 +105,21 @@ def test_a_manager_who_is_not_admin_sees_the_level_and_tickets_but_never_trigger
         assert pg.locator("[data-test=dial-top-row], [data-test=dial-top-wait], [data-test=dial-top-err]").count() == 0
         assert pg.inner_text("[data-test=dial-brand][data-brand=rozela] [data-test=dial-nums]") == "הכחשות 0.67% · הונאה 0.28%"   # no guessed window
         assert "יום" not in pg.inner_text("[data-test=dial-def]").split(".")[0]
+        assert not pg.errors, pg.errors
+
+
+def test_without_the_engines_sla_the_board_says_no_data_and_counts_nothing_itself(srv_no_sla):
+    base, pwd = srv_no_sla
+    with pw.sync_playwright() as p:
+        pg = login(p, base, pwd, "guy")
+        j = pg.request.get(base + "/api/dash/dial").json()
+        assert j["brands"]["rozela"]["risk"]["open"] == 4 and j["brands"]["rozela"]["risk"]["late"] is None    # a 30 h wait, and still no verdict of our own
+        pg.goto(base + "/cs#/dash")
+        pg.wait_for_selector("[data-test=dial-brand][data-brand=rozela] [data-test=dial-nosla]")
+        roz = pg.locator("[data-test=dial-brand][data-brand=rozela]")
+        assert roz.locator("[data-test=dial-nosla]").inner_text() == "מענה בזמן: עוד אין נתון מהמנוע"
+        assert roz.locator("[data-test=dial-late], [data-test=dial-ontime], [data-test=dial-shift]").count() == 0
+        assert "⏰" not in roz.inner_text() and "24" not in roz.locator("[data-test=dial-risk]").inner_text()
         assert not pg.errors, pg.errors
 
 

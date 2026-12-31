@@ -1979,24 +1979,7 @@
     if (!words.length && !isAmex(x) && !hasRiskWords(x)) words.push(SEG_SHORT.segment);
     return words.slice(0, 2).join(' · ');
   }
-  /** Model labels (dispute_dial/score.py label(): "cs never & funding credit") in spoken words. An unknown part stays as it came. */
-  const SEG_PART = LANG === 'en' ? null : [
-    [/^cs never$/, 'לא פנו לשירות'], [/^cs (.+)$/, 'פנייה לשירות: $1'], [/^funding credit$/, 'כרטיס אשראי'], [/^funding debit$/, 'כרטיס דביט'], [/^funding prepaid$/, 'כרטיס נטען'],
-    [/^card country IL$/, 'כרטיס ישראלי'], [/^card country (\w+)$/, 'כרטיס מ-$1'], [/^country_card_vs_ship card:IL\|same$/, 'כרטיס ישראלי'],
-    [/^country_card_vs_ship card:(\w+)\|ship:(\w+)$/, 'כרטיס מ-$1, משלוח ל-$2'], [/^cust_orders 1$/, 'הזמנה ראשונה של הלקוח'], [/^cust_orders 2$/, 'הזמנה שנייה של הלקוח'],
-    [/^cust_orders (\d+)\+?$/, 'הזמנה מס׳ $1 של הלקוח'], [/^charge # 1$/, 'חיוב ראשון'], [/^charge # 2$/, 'חיוב שני במנוי'], [/^charge # (\d+)\+?$/, 'חיוב מס׳ $1 במנוי'],
-    [/^since_prev first_in_90d$/, 'ראשונה ב-90 יום'], [/^amount (\d+)-(\d+)$/, 'סכום מ-$1 עד $2 ₪'], [/^units (\d+)$/, '$1 יחידות'],
-    [/^deliv_days unknown$/, 'זמן משלוח לא ידוע'], [/^deliv_days (.+)$/, 'משלוח $1 ימים'], [/^network amex$/, 'אמקס'], [/^network visa$/, 'ויזה'], [/^network mastercard$/, 'מאסטרקארד'],
-    [/^issuer isracard$/, 'ישראכרט'], [/^issuer israel_credit_cards$/, 'כאל'], [/^issuer (.+)$/, 'מנפיק $1'], [/^plan (.+)$/, 'תוכנית $1'], [/^city (.+)$/, 'עיר $1'],
-    [/^tag "(.+)"$/, 'תגית $1']];
-  function dialSegLabel(lab) {
-    const parts = String(lab || '').split(' & ').map(function (p) {
-      p = p.trim();
-      for (let i = 0; SEG_PART && i < SEG_PART.length; i++) if (SEG_PART[i][0].test(p)) return p.replace(SEG_PART[i][0], SEG_PART[i][1]);
-      return p;
-    });
-    return parts.filter(function (p, i) { return parts.indexOf(p) === i; }).join(' + ');
-  }
+  // The model's segment names in spoken Hebrew come from the server (dial_board.seg_label_he -> top[].label_he): one copy, shared with the Sunday report.
   function dispUntil(end) { try { return new Date(end).toLocaleString(LANG === 'en' ? 'en-GB' : 'he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
   function dispText(end) {
     const left = end - Date.now();
@@ -9363,7 +9346,8 @@
         'Loosened for everyone: no save, refund without return', 'Refund and cancel for everyone who asks'],
       nums: 'disputes {t}% · fraud {f}%', win: ' ({w} days)', defWin: ' in the last {w} days', w30: 'last 30 days: {t}% · {f}%', trend: { up: 'rising', down: 'falling', flat: 'steady' },
       alarm: 'Early alarm: the last 30 days are a full level higher (alert only)', at: 'checked {d}', stale: 'checked {d} (old)', none: 'No check yet: {b}',
-      risk: 'At-risk customers now: {n} open', late: 'over {h} h without an answer: {n}', risk0: 'No open tickets of at-risk customers now',
+      risk: 'At-risk customers now: {n} open', late: 'over {h} working hours without an answer: {n}', ontime: 'all within {h} working hours',
+      noSla: 'answered in time: no data from the engine yet', shift: 'working hours: {s}', risk0: 'No open tickets of at-risk customers now',
       top: 'Where the disputes are (monthly model)', topRow: '{o}% of orders · {x}% of disputes', topWait: 'loading the segments…', topErr: 'The segments did not load. Trying again in a few minutes.',
       def: 'Out of Shopify Payments orders{win}. Red from 0.8% disputes or 0.6% fraud, orange from 0.5% / 0.35%, yellow from 0.3% / 0.2%. Checked every Sunday.',
       always: 'Always on for at-risk customers: refund without return, cancel at once, no save offer.', err: 'The chargeback risk did not load', sum: '{i} {l} in {n} brands', sumOne: '{i} {l}', sumRisk: '{n} at risk open'
@@ -9371,7 +9355,8 @@
       lvl: ['ירוק', 'צהוב', 'כתום', 'אדום'], mean: ['רגיל. גמישות רק ללקוחות בסיכון', 'התראה בלבד. גמישות רק ללקוחות בסיכון', 'הקלה לכולם: בלי שימור, החזר בלי החזרה', 'החזר וביטול לכל מי שמבקש'],
       nums: 'הכחשות {t}% · הונאה {f}%', win: ' ({w} יום)', defWin: ' ב-{w} הימים האחרונים', w30: '30 הימים האחרונים: {t}% · {f}%', trend: { up: 'עולה', down: 'יורד', flat: 'יציב' },
       alarm: 'אזעקה מוקדמת: 30 הימים האחרונים ברמה אחת מעל (התראה בלבד)', at: 'נבדק {d}', stale: 'נבדק {d} (בדיקה ישנה)', none: 'עוד אין בדיקה: {b}',
-      risk: 'לקוחות בסיכון עכשיו: {n} פתוחות', late: 'מעל {h} שעות בלי מענה: {n}', risk0: 'אין עכשיו פניות פתוחות של לקוחות בסיכון',
+      risk: 'לקוחות בסיכון עכשיו: {n} פתוחות', late: 'מעל {h} שעות עבודה בלי מענה: {n}', ontime: 'כולן בתוך {h} שעות עבודה',
+      noSla: 'מענה בזמן: עוד אין נתון מהמנוע', shift: 'שעות עבודה: {s}', risk0: 'אין עכשיו פניות פתוחות של לקוחות בסיכון',
       top: 'איפה ההכחשות (מודל חודשי)', topRow: '{o}% מההזמנות · {x}% מההכחשות', topWait: 'טוען את הסגמנטים…', topErr: 'הסגמנטים לא נטענו. ננסה שוב בעוד כמה דקות.',
       def: 'מתוך הזמנות Shopify Payments{win}. אדום מ-0.8% הכחשות או מ-0.6% הונאה, כתום מ-0.5% או 0.35%, צהוב מ-0.3% או 0.2%. נבדק כל יום ראשון.',
       always: 'תמיד פעיל ללקוחות בסיכון: החזר בלי החזרה, ביטול מיד, בלי הצעת שימור.', err: 'סיכון ההכחשות לא נטען', sum: '{i} {l} ב-{n} מותגים', sumOne: '{i} {l}', sumRisk: '{n} בסיכון פתוחות'
@@ -9408,7 +9393,7 @@
       const t = (n > 1 ? dl('sum', { i: DIAL_IC[top], l: DL.lvl[top], n: n }) : dl('sumOne', { i: DIAL_IC[top], l: DL.lvl[top] })) + (open ? ' · ' + dl('sumRisk', { n: open }) : '');
       return { t: t, c: top >= 3 ? 'bad' : top >= 1 ? 'warn' : 'ok' };
     }
-    function dialBrand(b, o, slaH) {
+    function dialBrand(b, o) {
       const d = o.dial;
       const row = h('div', { class: 'dial-row lvl' + d.level, 'data-test': 'dial-brand', 'data-brand': b, 'data-level': String(d.level) });
       row.append(h('div', { class: 'dial-head' },
@@ -9424,20 +9409,25 @@
       const rl = h('div', { class: 'dial-risk', 'data-test': 'dial-risk' });
       if (!rk.open) rl.append(h('span', { class: 'muted', text: DL.risk0 }));
       else {
-        rl.append(h('span', { text: dl('risk', { n: rk.open }) }));
-        if (rk.late) rl.append(' · ', h('b', { class: 'bad', 'data-test': 'dial-late', text: dl('late', { n: rk.late, h: slaH }) }));
+        // "not answered in time" is ONLY the engine's verdict (dial.sla + the row flag risk_late, the owner 2027-01-01: 3 business hours on the brand's shift)
+        const sla = d.sla;
+        rl.append(h('span', { text: dl('risk', { n: rk.open }) }), ' · ');
+        if (!sla || rk.late === null || rk.late === undefined) rl.append(h('span', { class: 'muted', 'data-test': 'dial-nosla', text: DL.noSla }));
+        else if (rk.late) rl.append(h('b', { class: 'bad', 'data-test': 'dial-late', text: dl('late', { n: rk.late, h: sla.business_hours }) }));
+        else rl.append(h('span', { 'data-test': 'dial-ontime', text: dl('ontime', { h: sla.business_hours }) }));
         const byLab = {};                                          // two codes with the same spoken name (charge2 / seg_charge2) are one chip
-        Object.keys(rk.by || {}).forEach(function (k) { const l = segShort(k), v = byLab[l] = byLab[l] || { open: 0, late: 0 }; v.open += rk.by[k].open; v.late += rk.by[k].late; });
+        Object.keys(rk.by || {}).forEach(function (k) { const l = segShort(k), v = byLab[l] = byLab[l] || { open: 0, late: 0 }; v.open += rk.by[k].open; v.late += rk.by[k].late || 0; });
         Object.keys(byLab).sort(function (a, c) { return byLab[c].open - byLab[a].open; }).forEach(function (l) {
           const v = byLab[l];
           rl.append(h('span', { class: 'chip outline' + (v.late ? ' bad' : ''), 'data-test': 'dial-seg', 'data-seg': l, text: l + ' ' + v.open + (v.late ? ' (' + v.late + '⏰)' : '') }));
         });
       }
       row.append(rl);
+      if (d.sla && d.sla.shift_he && rk.open) row.append(h('div', { class: 'muted small', 'data-test': 'dial-shift', text: dl('shift', { s: d.sla.shift_he }) }));
       if (o.top_state === 'ok' && o.top && o.top.length) {
         const tl = h('ol', { class: 'dial-top', 'data-test': 'dial-top' });
         o.top.forEach(function (s) {
-          tl.append(h('li', { 'data-test': 'dial-top-row' }, h('span', { class: 'dial-seg-name', dir: 'auto', text: dialSegLabel(s.label) }), ': ',
+          tl.append(h('li', { 'data-test': 'dial-top-row' }, h('span', { class: 'dial-seg-name', dir: 'auto', text: (LANG === 'en' ? s.label : s.label_he) || s.label }), ': ',
             h('span', { class: 'dial-share', text: dl('topRow', { o: Math.round(s.share_orders_pct), x: Math.round(s.share_harm_pct) }) })));
         });
         row.append(h('div', { class: 'dial-top-h muted small', text: DL.top }), tl);
@@ -9456,7 +9446,7 @@
       const none = [];
       Object.keys(x.brands || {}).forEach(function (b) {
         const o = x.brands[b];
-        if (o.dial) dial.el.append(dialBrand(b, o, x.sla_hours || 24));
+        if (o.dial) dial.el.append(dialBrand(b, o));
         else none.push(brandName(b));
       });
       if (none.length) dial.el.append(h('div', { class: 'muted small', 'data-test': 'dial-none', text: dl('none', { b: none.join(', ') }) }));

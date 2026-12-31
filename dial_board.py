@@ -4,21 +4,14 @@ serves GET /api/dash/dial from them.
 Sources (all read-only; the engine's scoring is never recomputed here):
   - level + ratios: the brand's cached apiBoot `dial` (engine ddBrief_), or the fresher admin job dialBoard (engine ddBoard_) when an admin asked;
   - top risk segments: dialBoard `top` (monthly model, dispute_dial/score.py) - shown to admins only;
-  - segment leniency now: the cached list rows' risk_prio / risk_segs (engine Api.gs, DisputeDial.gs ddPrioOf_), open tickets only, and how many
-    waited past the engine's own DD_SLA_HOURS (the weekly "not answered in time" mail counts the same way)."""
-from datetime import datetime
+  - segment leniency now: the cached list rows' risk_prio / risk_segs (engine Api.gs, DisputeDial.gs ddPrioOf_), open tickets only;
+  - "not answered in time": ONLY the engine's own verdict - `dial.sla` {business_hours, shift_he} and the row flag `risk_late` (the owner 2027-01-01: 3 BUSINESS
+    hours on each brand's real shift clock, DisputeDial.gs ddBusinessHours_). Nothing is computed here: an engine that does not send `sla` yet = "no data yet"."""
+import re
 
 OPEN_ST = ("ready", "action", "health", "delay")
-SLA_H = 24                      # engine DisputeDial.gs DD_SLA_HOURS
 TOP_N = 3                       # rule 32: a data screen = one level; the rest of the model lives in the weekly report
 SEG_CODES = ("amex", "cal", "segment", "dispute_words", "not_ordered", "charge2", "seg_charge2", "seg_isracard_c2", "seg_kaching2")
-
-
-def _ts(v):
-    try:
-        return datetime.fromisoformat(str(v).replace("Z", "+00:00")).timestamp() if v else None
-    except ValueError:
-        return None
 
 
 def _num(v):
@@ -49,26 +42,69 @@ def brief(x):
         o["trend"] = x["trend"]
     if "alarm" in x:
         o["alarm"] = bool(x.get("alarm"))
+    s = sla(x.get("sla"))
+    if s:
+        o["sla"] = s
     return o
 
 
-def risk_counts(rows, now):
-    """Open tickets of customers in a risk segment, per segment code, and how many have waited longer than SLA_H. A ticket in two segments counts
-    once in `open` / `late` and once under each of its codes. An unknown code is counted as "other" (an engine newer than this screen)."""
-    out = {"open": 0, "late": 0, "by": {}}
+def sla(x):
+    """The engine's SLA for this brand: {business_hours: 1-240, shift_he: the shift in words} or None (the engine does not send it yet)."""
+    if not isinstance(x, dict):
+        return None
+    bh = x.get("business_hours")
+    if not isinstance(bh, int) or isinstance(bh, bool) or not 1 <= bh <= 240:
+        return None
+    return {"business_hours": bh, "shift_he": str(x.get("shift_he") or "")[:80]}
+
+
+def risk_counts(rows, has_sla):
+    """Open tickets of customers in a risk segment, per segment code, and how many the ENGINE marks late (row `risk_late`). Without the engine's
+    SLA (has_sla False) `late` is None everywhere: unknown, never 0. A ticket in two segments counts once in `open` / `late` and once under each
+    of its codes. An unknown code is counted as "other" (an engine newer than this screen)."""
+    out = {"open": 0, "late": 0 if has_sla else None, "by": {}}
     for r in rows or []:
         if not isinstance(r, dict) or r.get("status") not in OPEN_ST or not r.get("risk_prio"):
             continue
-        w = _ts(r.get("waiting_since")) or _ts(r.get("created_at"))
-        late = 1 if (w is not None and now - w > SLA_H * 3600) else 0
+        late = (1 if r.get("risk_late") else 0) if has_sla else None
         out["open"] += 1
-        out["late"] += late
+        if has_sla:
+            out["late"] += late
         codes = [c.strip() for c in str(r.get("risk_segs") or "").split(",") if c.strip()]
         for c in dict.fromkeys((c if c in SEG_CODES else "other") for c in codes) or ["other"]:
-            b = out["by"].setdefault(c, {"open": 0, "late": 0})
+            b = out["by"].setdefault(c, {"open": 0, "late": 0 if has_sla else None})
             b["open"] += 1
-            b["late"] += late
+            if has_sla:
+                b["late"] += late
     return out
+
+
+# The model's segment names (dispute_dial/score.py label(): "cs never & funding credit") in spoken Hebrew. ONE copy: the board gets `label_he`
+# from here and the Sunday report (tools/driver.py) prints it. An unknown part stays as it came.
+_SEG_PART = [
+    (r"cs never", "לא פנו לשירות"), (r"cs (.+)", r"פנייה לשירות: \1"), (r"funding credit", "כרטיס אשראי"), (r"funding debit", "כרטיס דביט"),
+    (r"funding prepaid", "כרטיס נטען"), (r"card country IL", "כרטיס ישראלי"), (r"card country (\w+)", r"כרטיס מ-\1"),
+    (r"country_card_vs_ship card:IL\|same", "כרטיס ישראלי"), (r"country_card_vs_ship card:(\w+)\|ship:(\w+)", r"כרטיס מ-\1, משלוח ל-\2"),
+    (r"cust_orders 1", "הזמנה ראשונה של הלקוח"), (r"cust_orders 2", "הזמנה שנייה של הלקוח"), (r"cust_orders (\d+)\+?", r"הזמנה מס׳ \1 של הלקוח"),
+    (r"charge # 1", "חיוב ראשון"), (r"charge # 2", "חיוב שני במנוי"), (r"charge # (\d+)\+?", r"חיוב מס׳ \1 במנוי"),
+    (r"since_prev first_in_90d", "ראשונה ב-90 יום"), (r"amount (\d+)-(\d+)", r"סכום מ-\1 עד \2 ₪"), (r"units (\d+)", r"\1 יחידות"),
+    (r"deliv_days unknown", "זמן משלוח לא ידוע"), (r"deliv_days (.+)", r"משלוח \1 ימים"), (r"network amex", "אמקס"), (r"network visa", "ויזה"),
+    (r"network mastercard", "מאסטרקארד"), (r"issuer isracard", "ישראכרט"), (r"issuer israel_credit_cards", "כאל"), (r"issuer (.+)", r"מנפיק \1"),
+    (r"plan (.+)", r"תוכנית \1"), (r"city (.+)", r"עיר \1"), (r'tag "(.+)"', r"תגית \1")]
+_SEG_RE = [(re.compile("^" + a + "$"), b) for a, b in _SEG_PART]
+
+
+def seg_label_he(label):
+    parts = []
+    for p in str(label or "").split(" & "):
+        p = p.strip()
+        for rx, rep in _SEG_RE:
+            if rx.match(p):
+                p = rx.sub(rep, p)
+                break
+        if p and p not in parts:
+            parts.append(p)
+    return " + ".join(parts)
 
 
 def clean_top(top, n=TOP_N):
@@ -84,7 +120,7 @@ def clean_top(top, n=TOP_N):
         if so is None or sh is None or not lab:
             continue
         key = (t.get("n"), t.get("k"))
-        row = {"label": lab, "share_orders_pct": so, "share_harm_pct": sh, "n": _num(t.get("n")), "lift": _num(t.get("lift"))}
+        row = {"label": lab, "label_he": seg_label_he(lab), "share_orders_pct": so, "share_harm_pct": sh, "n": _num(t.get("n")), "lift": _num(t.get("lift"))}
         if key not in keep:
             keep[key] = row
             order.append(key)

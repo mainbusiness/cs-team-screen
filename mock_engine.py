@@ -757,9 +757,19 @@ class MockEngines:
     def _dial_on(self):
         return os.environ.get("MOCK_DIAL") == "1"
 
+    # MOCK_DIAL_SLA=1: an engine that already sends its SLA (the field contract the screen asked for, 2027-01-01): dial.sla on the board and on
+    # apiBoot.dial, and risk_late=1 on an open risk row past it. Without it the mock is today's engine: no SLA, no flag.
+    MOCK_SLA = {"rozela": {"business_hours": 3, "shift_he": "א׳-ה׳ 09:00-23:00, ו׳ 09:00-14:00"}, "celesta": {"business_hours": 3, "shift_he": "א׳-ה׳ 09:00-17:00, ו׳ 09:00-14:00"}}
+
+    def _sla(self, brand):
+        return copy.deepcopy(self.MOCK_SLA.get(brand)) if os.environ.get("MOCK_DIAL_SLA") == "1" and self.MOCK_SLA.get(brand) else None
+
     def _dial_brief(self, brand):
         b = self.MOCK_DIAL_BOARD.get(brand) if self._dial_on() else None
-        return {"level": b["level"], "name": b["name"], "total_pct": b["total_pct"], "fraud_pct": b["fraud_pct"], "at": b["at"][:10], "stale": b["stale"]} if b else None
+        o = {"level": b["level"], "name": b["name"], "total_pct": b["total_pct"], "fraud_pct": b["fraud_pct"], "at": b["at"][:10], "stale": b["stale"]} if b else None
+        if o and self._sla(brand):
+            o["sla"] = self._sla(brand)
+        return o
 
     def apiAdminRun(self, brand, a, c):
         """Only the read job the screen's server may ask (engine_proxy.INTERNAL_ADMIN_JOBS). MOCK_DIAL_FAIL=<brand> -> that brand's job fails."""
@@ -770,7 +780,10 @@ class MockEngines:
             return {"ok": False, "error": "engine_error"}
         if not self._dial_on() or brand not in self.MOCK_DIAL_BOARD:
             return {"ok": True, "job": "dialBoard", "result": {"ok": True, "skipped": "no_subscriptions"}}
-        return {"ok": True, "job": "dialBoard", "result": copy.deepcopy(self.MOCK_DIAL_BOARD[brand])}
+        r = copy.deepcopy(self.MOCK_DIAL_BOARD[brand])
+        if self._sla(brand):
+            r["sla"] = self._sla(brand)
+        return {"ok": True, "job": "dialBoard", "result": r}
 
     def apiStatus(self, brand, a, c):
         sw = self.switches[brand]
@@ -2081,7 +2094,7 @@ class MockEngines:
         if t.get("channel") == "whatsapp":
             r["wa_send"] = str(t.get("wa_send") or "").split(":")[0]
         r.update({k: t[k] for k in ("shopify_complaint", "shopify_case", "medical_at", "medical_case") if t.get(k)})      # a customer who complained to Shopify (2026-12-28)
-        r.update({k: t[k] for k in ("risk_prio", "risk_tier", "risk_why", "risk_segs", "queue_rank") if t.get(k) is not None})          # risk segment (2027-01-01, Api.gs:395)
+        r.update({k: t[k] for k in ("risk_prio", "risk_tier", "risk_why", "risk_segs", "queue_rank", "risk_late") if t.get(k) is not None})          # risk segment (2027-01-01, Api.gs:395)
         return r
 
     def apiChanges(self, brand, a, c):
@@ -2315,6 +2328,8 @@ class MockEngines:
                  ("dispute_words", "דרגה 1 · מאיים בהכחשה או בבנק", 1, 1), ("charge2", "דרגה 3 · כועס על החיוב השני", 3, 3)]
         for t, (segs, why, hrs, tier) in zip(opened, marks):
             t.update(risk_prio=1, risk_tier=tier, risk_why=why, risk_segs=segs, queue_rank=tier, waiting_since=_iso(datetime.now(timezone.utc) - timedelta(hours=hrs)))
+            if os.environ.get("MOCK_DIAL_SLA") == "1" and hrs >= 30:
+                t["risk_late"] = 1                           # the engine's verdict (business hours on the brand's shift), never computed by the screen
         self.risk_ids = [t["id"] for t in opened]
 
     def _init_sales(self):
