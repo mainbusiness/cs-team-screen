@@ -32,7 +32,7 @@ def _head(s):
 def line(brand, it):
     """One short calm line: who, what they wrote, the money, what is missing, that a reply is ready."""
     who = (it.get("name") or "לקוח").strip()
-    parts = ["%s, %s: %s." % (who, BRAND_HE.get(brand, brand), _head(it.get("head")).rstrip("."))]
+    parts = ["%s, %s: %s." % (who, BRAND_HE.get(brand, brand), _head(it.get("head")).rstrip(".…"))]
     if it.get("money"):
         parts.append(it["money"] + ".")
     miss = [m for m in (it.get("missing") or []) if m and not ALARM_RE.search(m)]

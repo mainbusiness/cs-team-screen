@@ -60,3 +60,9 @@ def test_the_mac_routine_may_reach_the_escalation_route_without_a_session():
     import digest
     assert digest.MACHINE_PATH_RE.match("/api/digest/review-escalations")
     assert not digest.MACHINE_PATH_RE.match("/api/digest/review-escalations/x")
+
+
+def test_a_cut_summary_does_not_end_in_dots_before_the_full_stop():
+    it = dict(ITEMS["rozela"][0], head="לקוח " + "מילה " * 40)
+    text, _ = review.block({"rozela": [it]})
+    assert "…." not in text and "..." not in text
