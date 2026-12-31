@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from flask import g, jsonify, request
 
+import dial_board
 import engine_proxy
 import owners
 import sla
@@ -63,6 +64,8 @@ VERIFY_NOTE = "✓ אומת מול השיחות 15/15 (וואטסאפ 10/10 · �
 LIST_PROBE_MAX_AGE_S = 120   # /healthz/lists: a brand's copy older than this is refreshed first (one shared read)
 LIST_PROBE_CACHE_S = 30      # /healthz/lists: a probe this young is served as it is (public route: bounded work)
 LIST_PROBE_WAIT_S = 50       # /healthz/lists answers within this, whatever the engine does
+DIAL_TTL_S = 1800            # the dispute dial's admin job: at most once per 30 min per brand (weekly level, monthly model)
+DIAL_RETRY_S = 600           # ... and 10 min after a failure
 DS_RETRY_AFTER_FAIL_S = 900   # a failed dayStats is not asked again for 15 min (it may still be running in the engine)
 DS_FINAL_TTL_S = 6 * 3600   # a finished day is still re-read now and then: the engine can backfill (2026-10-06: 95 email replies)
 SOURCES = {"fromSystem": ("agent", "auto"), "fromDondy": ("human", "bot", "template", "close"), "fromEmail": ("direct",)}
@@ -1223,6 +1226,79 @@ def register(app, d):
             for a in out["agents"]:
                 a["snoozed_now"] = hidden.get(a["user"], 0)
         return jsonify(out)
+
+    # DISPUTE DIAL (Owner, 2027-01-01: "שזה גם יופיע לי בלוח מנהלים"). Level + ratios from the cached apiBoot; open risk-segment tickets from the cached
+    # list rows (no engine call); the model's top segments from the admin job dialBoard - asked in the background with the asking ADMIN's token, at most
+    # once per DIAL_TTL_S per brand (the numbers change weekly / monthly), and served only to admins. A failure waits DIAL_RETRY_S before the next try.
+    # Keyed by brand on purpose: dialBoard (engine ddBoard_) reads only brand-level config (ddState_, DD_SCORE_KEY) - nothing in it depends on WHICH
+    # admin asked - and every request re-checks engine_proxy.authorize(user, brand, apiAdminRun) before a cached copy is served. One fetch per brand at a
+    # time: `busy` stays set until that fetch ends, so the pool never holds a second job for the same brand.
+    dial_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cs-dial")
+    dial_st, dial_lock = {}, threading.Lock()
+
+    def dial_fetch(u, b):
+        try:
+            _, res = engine_proxy.call(d["engines"], cache.transport, cache.secret(), u, b, "apiAdminRun", {"job": "dialBoard"}, "he", internal=True, bg=True)
+            r = res.get("result") if res.get("ok") else None
+            with dial_lock:
+                s = dial_st.setdefault(b, {})
+                if isinstance(r, dict) and r.get("ok"):
+                    s.update(at=log.clock(), data=r, err=None)
+                elif res.get("error") != "dropped":          # "dropped" = the engine was busy with agents' work: the next poll asks again
+                    s.update(err=res.get("error") or (r or {}).get("error") or "error", failed_at=log.clock())
+        except Exception as e:                               # never kill the pool thread; the board says "לא נטען"
+            with dial_lock:
+                dial_st.setdefault(b, {}).update(err=type(e).__name__, failed_at=log.clock())
+        finally:
+            with dial_lock:
+                dial_st.setdefault(b, {})["busy"] = False
+
+    def dial_for(u, b, now):
+        with dial_lock:
+            s = dial_st.setdefault(b, {})
+            fresh = s.get("data") is not None and now - s.get("at", 0) < DIAL_TTL_S
+            start = not fresh and not s.get("busy") and now - s.get("failed_at", -1e18) >= DIAL_RETRY_S
+            if start:
+                s["busy"] = True
+            snap = dict(s)
+        if start:
+            try:
+                dial_pool.submit(dial_fetch, u, b)
+                snap["busy"] = True
+            except RuntimeError:                              # the pool is shut down: say "not loaded", never fail the board
+                with dial_lock:
+                    s.update(busy=False, err="pool", failed_at=now)
+                snap.update(busy=False, err="pool")
+        return snap
+
+    @app.get("/api/dash/dial")
+    def dash_dial():
+        u, err = d["api_user"]()
+        if err:
+            return err
+        if not can_see(u):
+            return d["json_error"]("forbidden_role", 403, d["ui_lang"](u))
+        brands = [b for b in u.get("brands", []) if b in d["engines"]]
+        now = log.clock()
+        rows = rows_for(u, brands)                           # first: a brand nobody opened yet gets its one shared list read (and its apiBoot)
+        out = {}
+        for b in brands:
+            o = {"dial": dial_board.brief(cache.cached_boot_value(b, "dial")), "risk": dial_board.risk_counts(rows.get(b) or [], now),
+                 "top": None, "top_state": "no_access"}
+            if engine_proxy.authorize(u, b, "apiAdminRun", "he", internal=True) is None:
+                s = dial_for(u, b, now)
+                data = s.get("data")
+                if data and data.get("skipped"):
+                    o["top_state"], o["skipped"] = "none", str(data["skipped"])[:40]
+                elif data:
+                    o["dial"] = dial_board.brief(data) or o["dial"]
+                    o["top"] = dial_board.clean_top(data.get("top"))
+                    o["top_state"] = "ok" if o["top"] else "none"
+                    o["score_at"] = str(data.get("score_at") or "")[:10]
+                else:
+                    o["top_state"] = "loading" if s.get("busy") else "error"
+            out[b] = o
+        return jsonify({"ok": True, "sla_hours": dial_board.SLA_H, "top_n": dial_board.TOP_N, "brands": out})
 
     live_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="cs-dash-live")
 

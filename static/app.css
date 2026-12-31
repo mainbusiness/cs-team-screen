@@ -1270,3 +1270,30 @@ html[dir=ltr] .sla-card > summary .l::after { content: ' \25B8'; }
 .shc-banner .btn { background: #fff; color: #4c1d95; border-color: #fff; font-weight: 700; }
 .shc-banner .btn.arm { background: #fde68a; color: #1f2937; }
 .shc-banner.done { background: transparent; color: var(--muted); font-weight: 400; border: 1px solid var(--line, #d4d4d8); }
+
+.dial-strip { font-size: 12px; padding: 4px 8px; margin: 0 2px 8px; border-radius: 6px; background: #fff7e0; color: #5a4300; }
+.dial-strip.lvl2 { background: #ffe9d2; color: #6a3300; }
+.dial-strip.lvl3 { background: #ffdede; color: #7a0000; font-weight: 600; }
+
+/* DISPUTE DIAL on the managers' board (2027-01-01): a row per brand, the level is the colour of the side line */
+.dash-dial { display: flex; flex-direction: column; gap: 10px; }
+.dial-row { border-inline-start: 4px solid #3a9a4a; padding: 6px 10px; background: #fafafa; border-radius: 6px; }
+.dial-row.lvl1 { border-inline-start-color: #d9a400; }
+.dial-row.lvl2 { border-inline-start-color: #e07000; }
+.dial-row.lvl3 { border-inline-start-color: #c40000; background: #fff5f5; }
+.dial-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.dial-lvl { font-weight: 700; }
+.dial-nums { font-variant-numeric: tabular-nums; }
+.dial-stale { color: #a05a00; }
+.dial-mean { margin-top: 2px; font-weight: 600; }
+.dial-risk { margin-top: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.dial-risk .bad { color: #b00000; }
+.dial-top-h { margin-top: 6px; }
+.dial-top { margin: 2px 0 0; padding-inline-start: 20px; }
+.dial-top li { margin: 1px 0; }
+.dial-share { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dial-def { margin-top: 2px; }
+.chip.seg-chip { white-space: nowrap; }
+
+.dial-alarm { margin-top: 2px; color: #8a4b00; font-weight: 600; }
+.chip.seg-chip.warn { background: #fff1db; color: #7a4300; border-color: #f0c27a; }

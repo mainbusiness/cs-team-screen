@@ -22,6 +22,7 @@ import threading
 import time
 import zlib
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 MOCK_BRANDS = ("rozela", "celesta", "apexmen", "selera")      # velora on purpose has NO engine: it previews "not connected"
 CS_ROLES = ("agent", "admin", "user-manager", "viewer")
@@ -51,7 +52,7 @@ TABLE = {"apiBoot": CS_ROLES, "apiStatus": CS_ROLES, "apiTicket": READ, "apiTick
          "apiCancelStats": ("admin", "viewer"), "apiCancelReasons": ("admin", "viewer"), "apiBillingHealth": ("admin", "viewer"),
          "apiSaveLab": ("admin", "viewer"), "apiSaveLabArm": ("admin",),
          "apiBotReview": ("admin", "user-manager", "viewer"), "apiBotReviewVersion": ("admin", "user-manager", "viewer"),
-         "apiBotReviewDecide": ("admin", "user-manager")}
+         "apiBotReviewDecide": ("admin", "user-manager"), "apiAdminRun": ("admin",)}
 VIEWER_FNS = ("apiBoot", "apiStatus", "apiTicket", "apiTicketExtras", "apiTicketFull", "apiTicketLite", "apiChanges", "apiTickets", "apiSearch", "apiAutoCancelList",
               "apiAutoReplyList", "apiWaPhotoGet", "apiDayStats", "apiCancelStats", "apiCancelReasons", "apiBillingHealth", "apiSaveLab",
               "apiBotReview", "apiBotReviewVersion")   # second wall, as in Api.gs
@@ -83,6 +84,19 @@ CONTRACT_RE_PREFIX = "gid://shopify/SubscriptionContract/"
 
 def _iso(dt):
     return dt.astimezone(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+IL_TZ = ZoneInfo("Asia/Jerusalem")
+
+
+def _sale_month(iso):
+    """The engine's saleMonth_: the ISRAEL month of the order's own date (todayIL_(order.createdAt)), never the machine's clock or "now".
+    2027-01-01: the mock stamped datetime.now() in the Mac's local time (+07), so for ~5 hours every month-end the managers' table filtered
+    every sale out of "this month" (the screen computes the month in Israel time) and the deploy gate went red."""
+    try:
+        return datetime.fromisoformat(str(iso).replace("Z", "+00:00")).astimezone(IL_TZ).strftime("%Y-%m")
+    except ValueError:
+        return ""
 
 
 def _b64d(s):
@@ -621,6 +635,9 @@ class MockEngines:
         self.wa_attach = set(x.strip() for x in os.environ.get("MOCK_WA_ATTACH", "").split(",") if x.strip())
         self.sent_files = []                          # (brand, ticket id, [names]) of every send with files, for the tests
         self._init_sales()
+        self.admin_runs = []
+        if os.environ.get("MOCK_RISK") == "1":
+            self._init_risk()
 
     def transport(self, url, body):
         brand = url.split("mock://", 1)[1]
@@ -716,7 +733,45 @@ class MockEngines:
                 "dryRun": sw["dry"], "cancelEnabled": sw["writes"], "cancelFrozen": bool(sw["frozen"]), "orderEdits": sw.get("oe", "on"),
                 "subscriptions": "none" if brand == "selera" else "kaching", "version": self.version[brand],
                 "myshopify": MYSHOPIFY.get(brand, ""), "attach": self._attach_info(brand),
-                "kachingReady": brand != "selera", "reignWrites": bool(sw.get("reign")), "loopWrites": bool(sw.get("loop")), "ccWrites": bool(sw.get("cc"))}
+                "kachingReady": brand != "selera", "reignWrites": bool(sw.get("reign")), "loopWrites": bool(sw.get("loop")), "ccWrites": bool(sw.get("cc")),
+                "dial": self._dial_brief(brand)}
+
+    # ---------- dispute dial (2027-01-01; engine DisputeDial.gs). Off unless MOCK_DIAL=1, so no other test's list gains a strip. ----------
+    # The numbers are the first live read of 2027-01-01; the top list is the live shape, duplicates included (same n/k under two names).
+    MOCK_DIAL_BOARD = {
+        "rozela": {"ok": True, "level": 2, "name": "orange", "at": "2026-12-31T19:14:21.000Z", "stale": False, "streak": 0, "raw": 2, "orders": 6773, "disputes": 59,
+                   "fraud": 17, "total_pct": 0.67, "fraud_pct": 0.28, "window_days": 90, "w30": {"total_pct": 0.87, "fraud_pct": 0.25}, "trend": "up", "trend_he": "עולה",
+                   "alarm": True, "hist": [], "score_at": "2026-12-31T19:06:16.149Z", "cal_bins": 0, "top": [
+                       {"label": "cs never & funding credit", "n": 8144, "k": 76, "rate_pct": 0.93, "lift": 7.77, "ci_pct": [0.7, 1.1], "share_orders_pct": 49.6, "share_harm_pct": 88.4, "p_adj": 0.001},
+                       {"label": "country_card_vs_ship card:IL|same & cs never", "n": 9061, "k": 78, "rate_pct": 0.86, "lift": 7.68, "ci_pct": [0.7, 1.0], "share_orders_pct": 55.2, "share_harm_pct": 90.4, "p_adj": 0.001},
+                       {"label": "cs never & card country IL", "n": 9061, "k": 78, "rate_pct": 0.86, "lift": 7.68, "ci_pct": [0.7, 1.0], "share_orders_pct": 55.2, "share_harm_pct": 90.4, "p_adj": 0.001},
+                       {"label": "funding credit & cust_orders 2", "n": 2937, "k": 42, "rate_pct": 1.43, "lift": 4.34, "ci_pct": [1.0, 1.9], "share_orders_pct": 17.9, "share_harm_pct": 48.6, "p_adj": 0.001},
+                       {"label": "amount 200-300 & units 3", "n": 1172, "k": 35, "rate_pct": 2.9, "lift": 3.92, "ci_pct": [2.0, 4.0], "share_orders_pct": 14.7, "share_harm_pct": 40.4, "p_adj": 0.001}]},
+        "celesta": {"ok": True, "level": 2, "name": "orange", "at": "2026-12-31T19:14:24.291Z", "stale": False, "streak": 0, "raw": 2, "orders": 5570, "disputes": 46,
+                    "fraud": 34, "total_pct": 0.71, "fraud_pct": 0.53, "window_days": 90, "w30": {"total_pct": 0.83, "fraud_pct": 0.61}, "trend": "up", "trend_he": "עולה",
+                    "alarm": True, "hist": [], "score_at": "2026-12-31T19:06:17.966Z", "cal_bins": 0, "top": [
+                        {"label": "cs never & cust_orders 2", "n": 1994, "k": 40, "rate_pct": 2.0, "lift": 4.32, "ci_pct": [1.4, 2.7], "share_orders_pct": 25, "share_harm_pct": 59.1, "p_adj": 0.001},
+                        {"label": "charge # 2", "n": 700, "k": 26, "rate_pct": 3.7, "lift": 5.0, "ci_pct": [2.5, 5.4], "share_orders_pct": 12.6, "share_harm_pct": 38.2, "p_adj": 0.001}]},
+    }
+
+    def _dial_on(self):
+        return os.environ.get("MOCK_DIAL") == "1"
+
+    def _dial_brief(self, brand):
+        b = self.MOCK_DIAL_BOARD.get(brand) if self._dial_on() else None
+        return {"level": b["level"], "name": b["name"], "total_pct": b["total_pct"], "fraud_pct": b["fraud_pct"], "at": b["at"][:10], "stale": b["stale"],
+                "window_days": b["window_days"]} if b else None
+
+    def apiAdminRun(self, brand, a, c):
+        """Only the read job the screen's server may ask (engine_proxy.INTERNAL_ADMIN_JOBS). MOCK_DIAL_FAIL=<brand> -> that brand's job fails."""
+        self.admin_runs.append((brand, a.get("job"), c.get("user")))
+        if a.get("job") != "dialBoard":
+            return {"ok": False, "error": "bad_job"}
+        if os.environ.get("MOCK_DIAL_FAIL") == brand:
+            return {"ok": False, "error": "engine_error"}
+        if not self._dial_on() or brand not in self.MOCK_DIAL_BOARD:
+            return {"ok": True, "job": "dialBoard", "result": {"ok": True, "skipped": "no_subscriptions"}}
+        return {"ok": True, "job": "dialBoard", "result": copy.deepcopy(self.MOCK_DIAL_BOARD[brand])}
 
     def apiStatus(self, brand, a, c):
         sw = self.switches[brand]
@@ -2027,6 +2082,7 @@ class MockEngines:
         if t.get("channel") == "whatsapp":
             r["wa_send"] = str(t.get("wa_send") or "").split(":")[0]
         r.update({k: t[k] for k in ("shopify_complaint", "shopify_case", "medical_at", "medical_case") if t.get(k)})      # a customer who complained to Shopify (2026-12-28)
+        r.update({k: t[k] for k in ("risk_prio", "risk_tier", "risk_why", "risk_segs", "queue_rank") if t.get(k) is not None})          # risk segment (2027-01-01, Api.gs:395)
         return r
 
     def apiChanges(self, brand, a, c):
@@ -2253,11 +2309,25 @@ class MockEngines:
         {"id": "gid://shopify/Order/5004602", "name": "#4602", "age_h": 29, "total": "149.90", "items": [("Rozela", 1)], "cancelled": True}],
         "other.person@example.com": [{"id": "gid://shopify/Order/5004700", "name": "#4700", "age_h": 10, "total": "99.00", "items": [("Rozela", 1)]}]}}
 
+    def _init_risk(self):
+        """MOCK_RISK=1: three open rozela tickets carry the engine's risk-segment fields (Api.gs:395) - one waiting 30 h (past the 24 h SLA)."""
+        opened = [t for t in self._b("rozela")["tickets"] if t["status"] in OPEN][:4]
+        marks = [("seg_charge2,amex", "דרגה 2 · החיוב השני במנוי · שילם באמקס", 30, 2), ("seg_kaching2", "דרגה 2 · הזמנה שנייה במנוי מקאצ׳ינג", 2, 2),
+                 ("dispute_words", "דרגה 1 · מאיים בהכחשה או בבנק", 1, 1), ("charge2", "דרגה 3 · כועס על החיוב השני", 3, 3)]
+        for t, (segs, why, hrs, tier) in zip(opened, marks):
+            t.update(risk_prio=1, risk_tier=tier, risk_why=why, risk_segs=segs, queue_rank=tier, waiting_since=_iso(datetime.now(timezone.utc) - timedelta(hours=hrs)))
+        self.risk_ids = [t["id"] for t in opened]
+
     def _init_sales(self):
         now = datetime.now(timezone.utc)
         self.sales = {b: [] for b in MOCK_BRANDS}
         self.sug = {b: [] for b in MOCK_BRANDS}
-        h = lambda x: _iso(now - timedelta(hours=x))
+        # The seeds are "this month's" sales: every timestamp (oldest = 61 h ago) stays inside the current ISRAEL month, so the default
+        # "החודש" range holds all of them on the 1st-3rd of a month too. Outside those days k == 1 and nothing moves; the order is kept.
+        il = now.astimezone(IL_TZ)
+        since_h = (il - il.replace(day=1, hour=0, minute=0, second=0, microsecond=0)).total_seconds() / 3600
+        k = min(1.0, max(since_h - 0.05, 0) / 62.0)
+        h = lambda x: _iso(now - timedelta(hours=x * k))
 
         def seed(brand, order, ticket, agent, amount, status, reasons=(), decision="", by="", hours=20, name="לקוחה לדוגמה"):
             self.sales[brand].append({
@@ -2265,7 +2335,7 @@ class MockEngines:
                 "order_id": "gid://shopify/Order/50" + order[1:], "order_name": order, "amount": amount, "currency": "ILS", "items": "Rozela", "order_created_at": h(hours + 2),
                 "customer_name": name, "customer_phone": "", "customer_email": "x@example.com", "status": status, "reasons": list(reasons),
                 "first_reply_at": h(hours + 8), "last_reply_at": h(hours + 6), "last_agent": agent, "decision": decision, "decided_by": by, "decided_at": h(1) if by else "",
-                "decision_note": "", "note": "", "month": datetime.now().strftime("%Y-%m"), "history": [],
+                "decision_note": "", "note": "", "month": _sale_month(h(hours + 2)), "history": [],
                 "effective": decision or ("verified" if status == "verified" else "review"),
                 "_proof": {"frozen_at": h(hours), "channel": "email", "subject": "שאלה לפני רכישה", "customer": name, "cut": 0,
                            "messages": [{"who": "customer", "at": h(hours + 9), "text": "שלום, כמה עולה חבילת 3 חודשים?"},
@@ -2367,7 +2437,7 @@ class MockEngines:
                "order_id": o["id"], "order_name": o["name"], "amount": float(o["total"]), "currency": "ILS", "items": "; ".join(x for x, _q in o["items"]), "order_created_at": created,
                "customer_name": t.get("name") or "", "customer_phone": t.get("phone") or "", "customer_email": t.get("email") or "",
                "status": "review" if reasons else "verified", "reasons": reasons, "first_reply_at": first or "", "last_reply_at": first or "", "last_agent": t.get("handled_by") or "",
-               "decision": "", "decided_by": "", "decided_at": "", "decision_note": "", "note": str(a.get("note") or ""), "month": datetime.now().strftime("%Y-%m"),
+               "decision": "", "decided_by": "", "decided_at": "", "decision_note": "", "note": str(a.get("note") or ""), "month": _sale_month(created),
                "history": [], "effective": "review" if reasons else "verified",
                "_proof": {"frozen_at": self._now(), "channel": t.get("channel"), "subject": t.get("subject"), "customer": t.get("name"), "cut": 0,
                           "messages": [{"who": m["who"], "at": m["at"], "text": m["text"]} for m in conv]}}
@@ -2492,7 +2562,7 @@ class MockEngines:
                "order_id": s["order_id"], "order_name": s["order_name"], "amount": s["amount"], "currency": s["currency"], "items": s["items"], "order_created_at": s["order_created_at"],
                "customer_name": s["customer_name"], "customer_phone": "", "customer_email": "", "status": "verified", "reasons": [], "first_reply_at": s["first_reply_at"],
                "last_reply_at": s["last_reply_at"], "last_agent": agent, "decision": "approved", "decided_by": c["user"], "decided_at": now, "decision_note": "", "note": "",
-               "month": datetime.now().strftime("%Y-%m"), "history": [], "effective": "approved",
+               "month": _sale_month(s["order_created_at"]), "history": [], "effective": "approved",
                "_proof": {"frozen_at": now, "channel": s["channel"], "subject": "", "customer": s["customer_name"], "cut": 0, "messages": []}}
         self.sales[brand].append(rec)
         s["state"] = "credited"

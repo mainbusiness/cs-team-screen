@@ -91,7 +91,7 @@ def test_main_tab_is_the_decision_view_and_the_rest_moved(server):
             pg.wait_for_selector("[data-test=dash-pane-main] [data-test=dash-live]")
             pg.wait_for_selector("[data-test=dash-pane-main] [data-test=dash-brand]", state="attached")
             folds = pg.evaluate("() => [...document.querySelectorAll('#dash-main > .dz-fold')].map(f => f.dataset.fold)")
-            assert folds == ["hours", "sla", "live", "service", "brands"], folds
+            assert folds == ["hours", "sla", "live", "dial", "service", "brands"], folds     # dial = the dispute dial (Owner, 2027-01-01)
             order = pg.evaluate("""() => ['hours', 'sla', 'live'].map(k => document.querySelector('#dash-main [data-test=fold-' + k + ']').getBoundingClientRect().top)""")
             assert 0 <= order[0] < order[1] < order[2], order
             for sel in ("cx", "cr", "bh", "sales-table", "ai-notes", "sysreq", "dash-agents", "quality-sum"):

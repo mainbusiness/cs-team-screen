@@ -46,7 +46,8 @@ KACHING_ACTIONS = ("pause", "resume", "reactivate", "skip", "unskip", "reschedul
 KACHING_ACTION_FIELDS = ("cycleIndex", "billingDate", "discountType", "value", "title", "recurringCycleLimit", "variantId", "quantity", "price", "lineId", "plan")   # plan: the steps the agent saw
 
 # fn -> (roles allowed, argument keys the browser may send). Mirrors engine/Api.gs apiTable_.
-# NOT here on purpose: apiAdminRun (maintenance, CLI only), apiWa* (the WhatsApp extension's own secret).
+# NOT here on purpose: apiAdminRun (maintenance, CLI only; server code reaches ONE read job of it through INTERNAL_FNS, see INTERNAL_ADMIN_JOBS),
+# apiWa* (the WhatsApp extension's own secret).
 FN_TABLE = {
     "apiBoot": (ALL_ROLES, ()),
     "apiStatus": (ALL_ROLES, ()),
@@ -182,7 +183,12 @@ INTERNAL_FNS = {
     "apiResult": (WORK_ROLES, ("rid",)),
     "apiTicket": FN_TABLE["apiTicket"],
     "apiTicketExtras": FN_TABLE["apiTicketExtras"],
+    # 2027-01-01 dispute dial on the managers' board (dashboard.py /api/dash/dial): the admin job dialBoard (level, ratios, the model's top risk
+    # segments; read-only in the engine). clean_args lets ONLY the jobs in INTERNAL_ADMIN_JOBS through, with no other argument; the token is the
+    # asking admin's own, so the engine's admin wall still decides. Never in FN_TABLE: the browser cannot name a job.
+    "apiAdminRun": (ADMIN_ONLY, ("job",)),
 }
+INTERNAL_ADMIN_JOBS = frozenset(("dialBoard",))
 
 BILLING_PERIODS = ("LAST_7_DAYS", "LAST_30_DAYS", "LAST_90_DAYS")
 
@@ -373,7 +379,8 @@ def _wire(args):
 
 
 def is_read(fn, args):
-    return fn in READ_FNS or (fn == "apiSettings" and isinstance(args, dict) and args.get("action") == "get")
+    return (fn in READ_FNS or (fn == "apiSettings" and isinstance(args, dict) and args.get("action") == "get")
+            or (fn == "apiAdminRun" and isinstance(args, dict) and isinstance(args.get("job"), str) and args["job"] in INTERNAL_ADMIN_JOBS))
 
 
 class ProxyError(Exception):
@@ -460,6 +467,10 @@ def clean_args(fn, args, table=None):
         raise ProxyError("bad_request", 400)
     if fn == "apiAttachPut":
         return _clean_attach_put(args)
+    if fn == "apiAdminRun":
+        if set(args) != {"job"} or not isinstance(args["job"], str) or args["job"] not in INTERNAL_ADMIN_JOBS:
+            raise ProxyError("bad_request", 400)
+        return {"job": args["job"]}
     out = {}
     for k in keys:
         if k in args:

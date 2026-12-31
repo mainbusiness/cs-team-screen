@@ -170,6 +170,7 @@
       pp_res_fail: '❌ לא בוצע עד הסוף — לבדוק בקאצ׳ינג לפני כל ניסיון נוסף', pp_next_now: 'החיוב הבא לפי קאצ׳ינג עכשיו: {d}', pp_next_none: 'אין כרגע חיוב עתידי לפי קאצ׳ינג.',
       pp_st_done: '✓ בוצע', pp_st_unverified: '? התקבל, עוד לא נראה', pp_st_failed: '✗ קאצ׳ינג סירב', pp_st_unknown: '? התוצאה לא ידועה', pp_st_not_sent: '— לא נשלח',
       pp_full: 'לכל פרטי המנוי',
+      dial_red: '🔴 מצב אדום: החזר וביטול לכל מי שמבקש', dial_orange: '🟠 מצב כתום: לכולם בלי שימור, החזר בלי החזרה', dial_stale: '(בדיקה ישנה)',
       risk_chip: 'סיכון הכחשה', risk_amex_chip: 'אמקס — לבטל עכשיו',
       amex_chip: '💳 אמקס — לטפל ראשון (אין לנו התראות הכחשה על אמקס)', risk_words: 'סיכון הכחשה: {w}',
       rsig_card_filed: 'כבר פנה לחברת האשראי', rsig_card_company: 'מאיים בחברת האשראי / בנק', rsig_card_blocked: 'חסם / ביטל את הכרטיס',
@@ -550,6 +551,7 @@
       pp_res_fail: '❌ Not completed — check in Kaching before trying again', pp_next_now: 'Next charge per Kaching now: {d}', pp_next_none: 'No upcoming charge per Kaching right now.',
       pp_st_done: '✓ Done', pp_st_unverified: '? Accepted, not visible yet', pp_st_failed: '✗ Kaching refused', pp_st_unknown: '? Outcome unknown', pp_st_not_sent: '— Not sent',
       pp_full: 'All subscription details',
+      dial_red: '🔴 Red: refund and cancel for everyone who asks', dial_orange: '🟠 Orange: no save for anyone, refund without return', dial_stale: '(old check)',
       risk_chip: 'Chargeback risk', risk_amex_chip: 'AMEX — cancel now',
       amex_chip: '💳 AMEX — handle first (we get no dispute alerts on Amex)', risk_words: 'Chargeback risk: {w}',
       rsig_card_filed: 'already went to the card company', rsig_card_company: 'threatens the card company / bank', rsig_card_blocked: 'blocked / cancelled the card',
@@ -1948,8 +1950,52 @@
     if (amex && (disp || words)) return 0;
     if (disp) return 1;
     if (amex) return 2;
-    if (words) return 3;
-    return 4;
+    const tier = riskTier(x);
+    if (words || tier === 1) return 3;                 // tier 1 = an explicit threat / "I did not order it": with the risk words
+    if (tier === 2) return 4;                          // Owner, 2027-01-01 (engine risk_tier): model high-risk, Isracard on the 2nd charge, the 2nd Kaching order
+    if (tier === 3) return 5;                          // the 2nd charge, a counted CAL Visa
+    return 6;
+  }
+  /** The engine's tier (risk_tier 1-3, third pass 2027-01-01); a row from an engine before it (risk_prio only) is tier 2. 0 = not a risk segment. */
+  function riskTier(x) {
+    if (!x || !(Number(x.risk_prio) > 0)) return 0;
+    const t = Number(x.risk_tier);
+    return t >= 1 && t <= 3 ? t : 2;
+  }
+  // The risk-segment badge on the queue row (Owner, 2027-01-01: "חיוב שני", "אמקס", "סיכון הכחשה"): the engine's codes (risk_segs) in two short words at most;
+  // the engine's own sentence (risk_why) is the tooltip. A reason another chip already names (the Amex chip, the risk-words chip) is not said twice.
+  const SEG_SHORT = LANG === 'en'
+    ? { amex: 'Amex', cal: 'Visa CAL', segment: 'Chargeback risk', dispute_words: 'Chargeback risk', not_ordered: 'Did not know it is a subscription', charge2: '2nd charge',
+        seg_charge2: '2nd charge', seg_isracard_c2: 'Isracard, 2nd charge', seg_kaching2: '2nd order', other: 'Other' }
+    : { amex: 'אמקס', cal: 'ויזה כאל', segment: 'סיכון הכחשה', dispute_words: 'סיכון הכחשה', not_ordered: 'לא ידע שזה מנוי', charge2: 'חיוב שני',
+        seg_charge2: 'חיוב שני', seg_isracard_c2: 'ישראכרט, חיוב שני', seg_kaching2: 'הזמנה שנייה', other: 'אחר' };
+  function segShort(k) { return SEG_SHORT[k] || SEG_SHORT.other; }
+  function segWords(x) {
+    const codes = String((x && x.risk_segs) || '').split(',').map(function (c) { return c.trim(); }).filter(function (c) {
+      return c && !(c === 'amex' && isAmex(x)) && !(c === 'dispute_words' && hasRiskWords(x));
+    });
+    const words = [];
+    codes.forEach(function (c) { const w = segShort(c); if (words.indexOf(w) < 0) words.push(w); });
+    if (!words.length && !isAmex(x) && !hasRiskWords(x)) words.push(SEG_SHORT.segment);
+    return words.slice(0, 2).join(' · ');
+  }
+  /** Model labels (dispute_dial/score.py label(): "cs never & funding credit") in spoken words. An unknown part stays as it came. */
+  const SEG_PART = LANG === 'en' ? null : [
+    [/^cs never$/, 'לא פנו לשירות'], [/^cs (.+)$/, 'פנייה לשירות: $1'], [/^funding credit$/, 'כרטיס אשראי'], [/^funding debit$/, 'כרטיס דביט'], [/^funding prepaid$/, 'כרטיס נטען'],
+    [/^card country IL$/, 'כרטיס ישראלי'], [/^card country (\w+)$/, 'כרטיס מ-$1'], [/^country_card_vs_ship card:IL\|same$/, 'כרטיס ישראלי'],
+    [/^country_card_vs_ship card:(\w+)\|ship:(\w+)$/, 'כרטיס מ-$1, משלוח ל-$2'], [/^cust_orders 1$/, 'הזמנה ראשונה של הלקוח'], [/^cust_orders 2$/, 'הזמנה שנייה של הלקוח'],
+    [/^cust_orders (\d+)\+?$/, 'הזמנה מס׳ $1 של הלקוח'], [/^charge # 1$/, 'חיוב ראשון'], [/^charge # 2$/, 'חיוב שני במנוי'], [/^charge # (\d+)\+?$/, 'חיוב מס׳ $1 במנוי'],
+    [/^since_prev first_in_90d$/, 'ראשונה ב-90 יום'], [/^amount (\d+)-(\d+)$/, 'סכום מ-$1 עד $2 ₪'], [/^units (\d+)$/, '$1 יחידות'],
+    [/^deliv_days unknown$/, 'זמן משלוח לא ידוע'], [/^deliv_days (.+)$/, 'משלוח $1 ימים'], [/^network amex$/, 'אמקס'], [/^network visa$/, 'ויזה'], [/^network mastercard$/, 'מאסטרקארד'],
+    [/^issuer isracard$/, 'ישראכרט'], [/^issuer israel_credit_cards$/, 'כאל'], [/^issuer (.+)$/, 'מנפיק $1'], [/^plan (.+)$/, 'תוכנית $1'], [/^city (.+)$/, 'עיר $1'],
+    [/^tag "(.+)"$/, 'תגית $1']];
+  function dialSegLabel(lab) {
+    const parts = String(lab || '').split(' & ').map(function (p) {
+      p = p.trim();
+      for (let i = 0; SEG_PART && i < SEG_PART.length; i++) if (SEG_PART[i][0].test(p)) return p.replace(SEG_PART[i][0], SEG_PART[i][1]);
+      return p;
+    });
+    return parts.filter(function (p, i) { return parts.indexOf(p) === i; }).join(' + ');
   }
   function dispUntil(end) { try { return new Date(end).toLocaleString(LANG === 'en' ? 'en-GB' : 'he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
   function dispText(end) {
@@ -2038,6 +2084,7 @@
     if (/^\u{1F534}/u.test(String(x.recommendation || ''))) chips.unshift(h('span', { class: 'chip bad risk-chip', 'data-test': 'risk-chip', 'data-risk': 'amex', text: t('risk_amex_chip') }));   // Owner, 2026-12-11: the chargeback-risk flag (engine/ChargebackRisk.gs); the engine writes the marker as the first character of the recommendation
     else if (/^\u{1F6A8}/u.test(String(x.recommendation || '')) || x.risk_sig) chips.unshift(h('span', { class: 'chip bad risk-chip', 'data-test': 'risk-chip', 'data-risk': 'high', text: riskWords(x) ? t('risk_words', { w: riskWords(x) }) : t('risk_chip') }));   // Owner, 2026-12-14: the words that came before a dispute, named on the chip
     if (x.amex && !/^\u{1F534}/u.test(String(x.recommendation || ''))) chips.unshift(h('span', { class: 'chip bad amex-chip', 'data-test': 'amex-chip', text: t('amex_chip') }));   // Owner, 2026-12-14: paid with Amex (engine field amex) -> first in the queue
+    if (open && Number(x.risk_prio) > 0) { const sw = segWords(x); if (sw) chips.unshift(h('span', { class: 'chip seg-chip ' + (riskTier(x) === 3 ? 'warn' : 'bad'), 'data-test': 'seg-chip', 'data-tier': String(riskTier(x)), title: x.risk_why || '', text: '⚠️ ' + sw })); }   // risk segment (2027-01-01)
     if (Number(x.siblings) > 0) chips.push(h('span', { class: 'chip sib', text: t('siblings_short', { n: Number(x.siblings) }) }));
     if (isAutoReplied(x)) chips.unshift(h('span', { class: 'chip bot', text: t('ar_label'), 'data-test': 'bot-chip' }));
     if (waFail(x)) chips.unshift(waFailChip(x));
@@ -2141,6 +2188,10 @@
     const b = boot();
     lp.append(h('div', { class: 'list-meta' }, h('span', { text: brandName(S.brand) + ' · ' + t('tab_' + S.tab) }),
       h('span', { text: t('updated', { when: ago(b.serverTime) }) })));
+    if (b.dial && b.dial.level >= 2) {   // DISPUTE DIAL (Owner, 2027-01-01): one line, only when it changes what the agent does (orange / red); the numbers are on the managers' board
+      lp.append(h('div', { class: 'dial-strip lvl' + b.dial.level, 'data-test': 'dial-strip', dir: LANG === 'en' ? 'ltr' : 'rtl', 'data-level': String(b.dial.level),
+        text: t(b.dial.level === 3 ? 'dial_red' : 'dial_orange') + (b.dial.stale ? ' ' + t('dial_stale') : '') }));
+    }
     if (S.tab !== 'shopify' && (b.tickets || []).some(isWA)) {
       const seg = h('div', { class: 'chan-filter', role: 'group', 'data-test': 'chan-filter' });
       [['all', t('chan_all'), null], ['email', t('ch_email'), 'mail'], ['whatsapp', t('ch_whatsapp'), 'wa']].forEach(function (c) {
@@ -9302,6 +9353,117 @@
     /** The live strip: ONE element, built once and repainted in place from /api/dash/open (its own light 30 s timer, so the
      *  heavy /api/dash load never delays it). An unchanged answer repaints nothing (build-rules §1ב). */
     const live = { el: null, data: null, sig: '', timer: null, busy: false, at: 0 };
+    // ---------------------------------------------------------------- DISPUTE DIAL (Owner, 2027-01-01: "שזה גם יופיע לי בלוח מנהלים")
+    // One fold in the main tab: a row per brand = the level, the two ratios, what it means now, the open risk-segment tickets (and how many waited past
+    // the SLA), and - admins - the model's top segments as share of orders vs share of disputes. /api/dash/dial never waits for the engine.
+    // Built once; the 30 s refresh repaints only when the answer changed.
+    const dial = { data: null, err: false, busy: false, el: null, sig: '' };
+    const DL = LANG === 'en' ? {
+      lvl: ['Green', 'Yellow', 'Orange', 'Red'], mean: ['Normal. Flexibility only for at-risk customers', 'Alert only. Flexibility only for at-risk customers',
+        'Loosened for everyone: no save, refund without return', 'Refund and cancel for everyone who asks'],
+      nums: 'disputes {t}% · fraud {f}% ({w} days)', w30: 'last 30 days: {t}% · {f}%', trend: { up: 'rising', down: 'falling', flat: 'steady' },
+      alarm: 'Early alarm: the last 30 days are a full level higher (alert only)', at: 'checked {d}', stale: 'checked {d} (old)', none: 'No check yet: {b}',
+      risk: 'At-risk customers now: {n} open', late: 'over {h} h without an answer: {n}', risk0: 'No open tickets of at-risk customers now',
+      top: 'Where the disputes are (monthly model)', topRow: '{o}% of orders · {x}% of disputes', topWait: 'loading the segments…', topErr: 'The segments did not load. Trying again in a few minutes.',
+      def: 'Out of Shopify Payments orders in the last {w} days. Red from 0.8% disputes or 0.6% fraud, orange from 0.5% / 0.35%, yellow from 0.3% / 0.2%. Checked every Sunday.',
+      always: 'Always on for at-risk customers: refund without return, cancel at once, no save offer.', err: 'The chargeback risk did not load', sum: '{i} {l} in {n} brands', sumOne: '{i} {l}', sumRisk: '{n} at risk open'
+    } : {
+      lvl: ['ירוק', 'צהוב', 'כתום', 'אדום'], mean: ['רגיל. גמישות רק ללקוחות בסיכון', 'התראה בלבד. גמישות רק ללקוחות בסיכון', 'הקלה לכולם: בלי שימור, החזר בלי החזרה', 'החזר וביטול לכל מי שמבקש'],
+      nums: 'הכחשות {t}% · הונאה {f}% ({w} יום)', w30: '30 הימים האחרונים: {t}% · {f}%', trend: { up: 'עולה', down: 'יורד', flat: 'יציב' },
+      alarm: 'אזעקה מוקדמת: 30 הימים האחרונים ברמה אחת מעל (התראה בלבד)', at: 'נבדק {d}', stale: 'נבדק {d} (בדיקה ישנה)', none: 'עוד אין בדיקה: {b}',
+      risk: 'לקוחות בסיכון עכשיו: {n} פתוחות', late: 'מעל {h} שעות בלי מענה: {n}', risk0: 'אין עכשיו פניות פתוחות של לקוחות בסיכון',
+      top: 'איפה ההכחשות (מודל חודשי)', topRow: '{o}% מההזמנות · {x}% מההכחשות', topWait: 'טוען את הסגמנטים…', topErr: 'הסגמנטים לא נטענו. ננסה שוב בעוד כמה דקות.',
+      def: 'מתוך הזמנות Shopify Payments ב-{w} הימים האחרונים. אדום מ-0.8% הכחשות או מ-0.6% הונאה, כתום מ-0.5% או 0.35%, צהוב מ-0.3% או 0.2%. נבדק כל יום ראשון.',
+      always: 'תמיד פעיל ללקוחות בסיכון: החזר בלי החזרה, ביטול מיד, בלי הצעת שימור.', err: 'סיכון ההכחשות לא נטען', sum: '{i} {l} ב-{n} מותגים', sumOne: '{i} {l}', sumRisk: '{n} בסיכון פתוחות'
+    };
+    const DIAL_IC = ['🟢', '🟡', '🟠', '🔴'];
+    function dl(k, v) { let s = DL[k]; Object.keys(v || {}).forEach(function (a) { s = s.split('{' + a + '}').join(String(v[a])); }); return s; }
+    function dlDay(d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d.slice(8, 10) + '.' + d.slice(5, 7) : ''; }
+    function dlPct(v) { return typeof v === 'number' && isFinite(v) ? String(Math.round(v * 100) / 100) : '—'; }
+    async function loadDial() {
+      if (dial.busy) return;
+      dial.busy = true;
+      let r;
+      try { r = await api('/api/dash/dial', undefined, 'GET', { quiet: true }); } finally { dial.busy = false; }
+      if (r && r.ok) { dial.data = r; dial.err = false; } else if (!dial.data) dial.err = true;
+      if (S.view === 'dash') paintDial();
+      // the segments are asked from the engine in the background: ask again in 3 s rather than at the next 30 s tick (at most 5 times in a row)
+      const waiting = r && r.ok && Object.keys(r.brands || {}).some(function (b) { return r.brands[b].top_state === 'loading'; });
+      dial.retry = waiting ? (dial.retry || 0) + 1 : 0;
+      if (waiting && dial.retry <= 5) setTimeout(function () { if (S.view === 'dash') loadDial(); }, 3000);
+    }
+    function dialStrip() {
+      if (!dial.el) dial.el = h('section', { class: 'dash-dial', 'data-test': 'dash-dial', 'aria-live': 'polite' });
+      paintDial();
+      return dial.el;
+    }
+    function dialSum() {
+      const x = dial.data;
+      if (!x) return null;
+      const ds = Object.keys(x.brands || {}).map(function (b) { return x.brands[b]; });
+      const lv = ds.filter(function (o) { return o.dial; }).map(function (o) { return o.dial.level; });
+      if (!lv.length) return null;
+      const top = Math.max.apply(null, lv), n = lv.filter(function (l) { return l === top; }).length;
+      const open = ds.reduce(function (s, o) { return s + ((o.risk && o.risk.open) || 0); }, 0);
+      const t = (n > 1 ? dl('sum', { i: DIAL_IC[top], l: DL.lvl[top], n: n }) : dl('sumOne', { i: DIAL_IC[top], l: DL.lvl[top] })) + (open ? ' · ' + dl('sumRisk', { n: open }) : '');
+      return { t: t, c: top >= 3 ? 'bad' : top >= 1 ? 'warn' : 'ok' };
+    }
+    function dialBrand(b, o, slaH) {
+      const d = o.dial;
+      const row = h('div', { class: 'dial-row lvl' + d.level, 'data-test': 'dial-brand', 'data-brand': b, 'data-level': String(d.level) });
+      row.append(h('div', { class: 'dial-head' },
+        h('b', { class: 'dial-name' }, h('bdi', { text: brandName(b) })),
+        h('span', { class: 'dial-lvl', 'data-test': 'dial-level', text: DIAL_IC[d.level] + ' ' + DL.lvl[d.level] }),
+        h('span', { class: 'dial-nums', 'data-test': 'dial-nums', dir: LANG === 'en' ? 'ltr' : 'rtl', text: dl('nums', { t: dlPct(d.total_pct), f: dlPct(d.fraud_pct), w: d.window_days || 30 }) }),
+        h('span', { class: 'muted small' + (d.stale ? ' dial-stale' : ''), 'data-test': 'dial-at', text: dl(d.stale ? 'stale' : 'at', { d: dlDay(d.at) }) })));
+      row.append(h('div', { class: 'dial-mean', 'data-test': 'dial-mean', text: DL.mean[d.level] }));
+      if (d.w30 || d.trend) row.append(h('div', { class: 'muted small', 'data-test': 'dial-w30', dir: LANG === 'en' ? 'ltr' : 'rtl',
+        text: [d.w30 ? dl('w30', { t: dlPct(d.w30.total_pct), f: dlPct(d.w30.fraud_pct) }) : '', d.trend ? (LANG === 'en' ? 'trend ' : 'מגמה ') + DL.trend[d.trend] : ''].filter(Boolean).join(' · ') }));
+      if (d.alarm) row.append(h('div', { class: 'dial-alarm', 'data-test': 'dial-alarm', text: '⚠️ ' + DL.alarm }));
+      const rk = o.risk || { open: 0, late: 0, by: {} };
+      const rl = h('div', { class: 'dial-risk', 'data-test': 'dial-risk' });
+      if (!rk.open) rl.append(h('span', { class: 'muted', text: DL.risk0 }));
+      else {
+        rl.append(h('span', { text: dl('risk', { n: rk.open }) }));
+        if (rk.late) rl.append(' · ', h('b', { class: 'bad', 'data-test': 'dial-late', text: dl('late', { n: rk.late, h: slaH }) }));
+        const byLab = {};                                          // two codes with the same spoken name (charge2 / seg_charge2) are one chip
+        Object.keys(rk.by || {}).forEach(function (k) { const l = segShort(k), v = byLab[l] = byLab[l] || { open: 0, late: 0 }; v.open += rk.by[k].open; v.late += rk.by[k].late; });
+        Object.keys(byLab).sort(function (a, c) { return byLab[c].open - byLab[a].open; }).forEach(function (l) {
+          const v = byLab[l];
+          rl.append(h('span', { class: 'chip outline' + (v.late ? ' bad' : ''), 'data-test': 'dial-seg', 'data-seg': l, text: l + ' ' + v.open + (v.late ? ' (' + v.late + '⏰)' : '') }));
+        });
+      }
+      row.append(rl);
+      if (o.top_state === 'ok' && o.top && o.top.length) {
+        const tl = h('ol', { class: 'dial-top', 'data-test': 'dial-top' });
+        o.top.forEach(function (s) {
+          tl.append(h('li', { 'data-test': 'dial-top-row' }, h('span', { class: 'dial-seg-name', dir: 'auto', text: dialSegLabel(s.label) }), ': ',
+            h('span', { class: 'dial-share', text: dl('topRow', { o: Math.round(s.share_orders_pct), x: Math.round(s.share_harm_pct) }) })));
+        });
+        row.append(h('div', { class: 'dial-top-h muted small', text: DL.top }), tl);
+      } else if (o.top_state === 'loading') row.append(h('div', { class: 'muted small', 'data-test': 'dial-top-wait', text: DL.topWait }));
+      else if (o.top_state === 'error') row.append(h('div', { class: 'muted small', 'data-test': 'dial-top-err', text: DL.topErr }));
+      return row;
+    }
+    function paintDial() {
+      if (!dial.el) return;
+      const x = dial.data;
+      const sig = JSON.stringify([x, dial.err]);
+      if (sig === dial.sig) return;                                 // nothing changed: zero DOM work
+      dial.sig = sig;
+      clear(dial.el);
+      if (!x) { dial.el.append(dial.err ? h('div', { class: 'err-box', 'data-test': 'dial-err', text: DL.err }) : h('div', { class: 'skeleton' })); return; }
+      const none = [];
+      Object.keys(x.brands || {}).forEach(function (b) {
+        const o = x.brands[b];
+        if (o.dial) dial.el.append(dialBrand(b, o, x.sla_hours || 24));
+        else none.push(brandName(b));
+      });
+      if (none.length) dial.el.append(h('div', { class: 'muted small', 'data-test': 'dial-none', text: dl('none', { b: none.join(', ') }) }));
+      const win = Object.keys(x.brands || {}).map(function (b) { return x.brands[b].dial && x.brands[b].dial.window_days; }).filter(Boolean)[0] || 30;
+      dial.el.append(h('div', { class: 'muted small dial-def', 'data-test': 'dial-def', text: dl('def', { w: win }) + ' ' + DL.always }));
+    }
+
     function liveStrip() {
       if (!live.el) live.el = h('section', { class: 'dash-live', 'data-test': 'dash-live', 'aria-live': 'polite' });
       paintLive();
@@ -10400,7 +10562,7 @@
       hours: 'Work hours', detail: 'When they worked + details', sla: 'Response times (SLA)', live: 'Open now', service: 'Did every ticket get an answer?',
       brands: 'By brand', cx: 'Cancellations', cr: 'Why they cancel', sl: 'Save Lab (save offers)', bh: 'Kaching billing', sales: 'Sales and bonuses',
       q_score: 'Quality per agent (7 days)', q_check: 'Today\'s quality check', digest: 'End-of-day messages to the team', sources: 'Answered and closed by source',
-      kpis: 'KPIs vs the market', bot: 'Bot fix of the day', ainotes: 'Notes to the AI', sysreq: 'System change requests',
+      kpis: 'KPIs vs the market', bot: 'Bot fix of the day', ainotes: 'Notes to the AI', sysreq: 'System change requests', dial: 'Chargeback risk',
       s_hours: '{n} agents · {t}', s_days: '{n} days', s_none: 'Nobody worked in this range', s_breach: '{b} breaching · {k} about to', s_open: '{n} open',
       s_unans: '{n} unanswered', s_all_ans: '✓ all answered', s_recv: '{n} received', s_cx: '{d}: {n} cancellations', s_cr: '{n} cancels read', s_sl: '{n} live tests',
       s_bh: '{n} failed charges', s_sales: '{n} waiting for approval', s_q_done: '✓ today\'s check done', s_q_wait: '{r} of {n} rated', s_ans: '{n} answered',
@@ -10409,7 +10571,7 @@
       hours: 'שעות עבודה', detail: 'מתי עבדו ופירוט', sla: 'זמני מענה (SLA)', live: 'פתוחות עכשיו', service: 'פניות היום: קיבלו מענה?',
       brands: 'לפי מותג', cx: 'ביטולים', cr: 'למה מבטלים', sl: 'ניסויי שימור (Save Lab)', bh: 'חיובים בקאצ׳ינג', sales: 'מכירות ובונוסים',
       q_score: 'ציון איכות לפי נציג (7 ימים)', q_check: 'בדיקת האיכות של היום', digest: 'הודעות סוף יום לצוות', sources: 'מענה וסגירה לפי מקור',
-      kpis: 'מדדים מול השוק', bot: 'תיקון לבוט היום', ainotes: 'הערות ל-AI', sysreq: 'הצעות לשיפור המערכת',
+      kpis: 'מדדים מול השוק', bot: 'תיקון לבוט היום', ainotes: 'הערות ל-AI', sysreq: 'הצעות לשיפור המערכת', dial: 'סיכון הכחשות',
       s_hours: '{n} נציגים · {t}', s_days: '{n} ימים', s_none: 'אף נציג לא עבד בטווח הזה', s_breach: '{b} חורגות · {k} קרובות', s_open: '{n} פתוחות',
       s_unans: '{n} בלי מענה', s_all_ans: '✓ כולן נענו', s_recv: 'נכנסו {n}', s_cx: '{d}: {n} ביטולים', s_cr: '{n} ביטולים נקראו', s_sl: '{n} ניסויים פעילים',
       s_bh: '{n} חיובים נכשלו', s_sales: '{n} ממתינות לאישור', s_q_done: '✓ הבדיקה של היום הושלמה', s_q_wait: 'דורגו {r} מתוך {n}', s_ans: 'נענו {n}',
@@ -10476,12 +10638,13 @@
       kpis: function () { const k = st.data && st.data.kpis; return k ? ft('s_frt', { t: fmtS(k.frt_human_known ? k.frt_human_s : k.frt_email_s) }) : null; },
       botreview: function (f) { const n = domN(f, '[data-test=br-change]'); return n ? ft('s_bot', { n: n }) : null; },
       'ai-notes': function (f) { const e = f.body.querySelector('[data-test=ai-sugg-total]'); return e ? ft('s_sugg', { n: e.textContent }) : null; },
-      sysreq: function (f) { const n = domN(f, '[data-test=sysreq-item]'); return n ? ft('s_req', { n: n }) : null; }
+      sysreq: function (f) { const n = domN(f, '[data-test=sysreq-item]'); return n ? ft('s_req', { n: n }) : null; },
+      dial: function () { return dialSum(); }
     };
     const FOLD_T = { hours: 'hours', 'work-detail': 'detail', sla: 'sla', live: 'live', service: 'service', brands: 'brands', cx: 'cx', cr: 'cr', sl: 'sl', bh: 'bh',
-      sales: 'sales', 'q-score': 'q_score', 'q-check': 'q_check', digest: 'digest', sources: 'sources', kpis: 'kpis', botreview: 'bot', 'ai-notes': 'ainotes', sysreq: 'sysreq' };
+      sales: 'sales', 'q-score': 'q_score', 'q-check': 'q_check', digest: 'digest', sources: 'sources', kpis: 'kpis', botreview: 'bot', 'ai-notes': 'ainotes', sysreq: 'sysreq', dial: 'dial' };
     // what is open the first time a manager sees it: the first thing of each tab; everything else is one line with its number
-    const OPEN = { hours: 1, sla: 1, live: 1, cx: 1, 'q-score': 1, 'q-check': 1, botreview: 1 };
+    const OPEN = { hours: 1, sla: 1, live: 1, dial: 1, cx: 1, 'q-score': 1, 'q-check': 1, botreview: 1 };
     function fold(k) { return Fold.get(k, FT[FOLD_T[k]], !!OPEN[k], SUM[k] || null); }
     function parts() {
       const root = $('dash-pane');
@@ -10497,7 +10660,7 @@
         // did every ticket get an answer; the brand cards.
         const hf = fold('hours');
         hf.body.append(h('div', { id: 'dash-hours', class: 'hr-list', 'data-test': 'dash-hours' }), fold('work-detail').el);
-        main.append(hf.el, fold('sla').el, fold('live').el, fold('service').el, fold('brands').el);
+        main.append(hf.el, fold('sla').el, fold('live').el, fold('dial').el, fold('service').el, fold('brands').el);   // dial: the dispute dial (2027-01-01)
         // CANCELLATIONS, SUBSCRIPTIONS AND ORDERS: cancellations, why they cancel, the save tests, Kaching billing, sales + bonuses
         if (canSubs()) subs.append(fold('cx').el, fold('cr').el, fold('sl').el, fold('bh').el);
         if (S.me.is_admin) { const sf = fold('sales'); sf.body.append(h('div', { id: 'dash-sales', class: 'dash-sales' })); subs.append(sf.el); }
@@ -10584,6 +10747,7 @@
       // the modules that own their element (built once, repainted by their own timers) sit in their folds
       Fold.put(fold('sla'), Sla.section());
       Fold.put(fold('live'), liveStrip());
+      Fold.put(fold('dial'), dialStrip());
       if (canSubs()) { Fold.put(fold('cx'), cxStrip()); Fold.put(fold('cr'), crStrip()); Fold.put(fold('sl'), slStrip()); Fold.put(fold('bh'), bhStrip()); }
       if (Quality.can()) Fold.put(fold('q-score'), Quality.summary());
       if (Digest.can()) Fold.put(fold('digest'), Digest.section(st.date || ''));    // the end-of-day messages to the team (Owner, 2026-12-17)
@@ -10667,13 +10831,14 @@
       if (S.me.is_admin) SysReq.mount(parts().sysreq);    // system change requests to the owner (2026-10-25): admin only, the server answers 403 to anyone else
       load();
       loadLive();
+      loadDial();
       loadCx();
       loadCr();
       loadSl();
       loadBh();
       focusFold(foldKey);
       if (!timer) timer = setInterval(function () { if (S.view === 'dash' && !document.hidden) load(true); }, 30000);
-      if (!live.timer) live.timer = setInterval(function () { if (S.view === 'dash' && !document.hidden) { loadLive(); loadCx(); loadCr(); loadSl(); Quality.loadBoard(); } }, 30000);
+      if (!live.timer) live.timer = setInterval(function () { if (S.view === 'dash' && !document.hidden) { loadLive(); loadDial(); loadCx(); loadCr(); loadSl(); Quality.loadBoard(); } }, 30000);
     }
     return { show: show, load: load, loadLive: loadLive };
   })();

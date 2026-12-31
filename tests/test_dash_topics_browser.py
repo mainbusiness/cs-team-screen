@@ -169,7 +169,7 @@ def test_every_tab_fully_open_fits_a_phone(server):
     base, pwd = server
     with pw.sync_playwright() as p:
         browser, pg, errors = login(p, base, pwd, "agent-two", 390)
-        for tab, keys in (("", ("hours", "work-detail", "sla", "live", "service", "brands")),
+        for tab, keys in (("", ("hours", "work-detail", "sla", "live", "dial", "service", "brands")),
                           ("subs", ("cx", "cr", "sl", "bh", "sales")),
                           ("quality", ("q-score", "q-check", "digest", "sources", "kpis")),
                           ("ai", ("botreview", "ai-notes", "sysreq"))):

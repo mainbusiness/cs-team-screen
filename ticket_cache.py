@@ -283,6 +283,12 @@ class TicketCache:
         e = self._boot_entry(brand)
         return {r.get("id"): r for r in ((e or {}).get("data", {}).get("tickets") or []) if isinstance(r, dict)}
 
+    def cached_boot_value(self, brand, key):
+        """One top-level field of the brand's cached apiBoot (e.g. `dial`, 2027-01-01), as the engine sent it; None when there is no copy.
+        Callers gate the user on that brand first (every user of the brand already receives the whole apiBoot)."""
+        e = self._boot_entry(brand)
+        return ((e or {}).get("data") or {}).get(key)
+
     @staticmethod
     def _open_count(data):
         counts = (data or {}).get("counts") or {}

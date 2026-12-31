@@ -283,6 +283,23 @@ def _risk_lines(cb):
     return out
 
 
+_DIAL_HE = {"green": "ירוק", "yellow": "צהוב (התראה בלבד)", "orange": "כתום (הקלה לכולם)", "red": "אדום (החזר וביטול לכולם)"}
+
+
+def _dial_lines(dd):
+    """DISPUTE DIAL (Owner, 2027-01-01): the brand's level, the two ratios, and the top risk segments with lift and n (monthly model)."""
+    if not dd or dd.get("skipped") or not dd.get("at"):
+        return []
+    out = ["דיאל הכחשות: %s · סה״כ %s%% (%d מתוך %d הזמנות, 30 יום) · הונאה %s%% (%d)%s" % (
+        _DIAL_HE.get(dd.get("name"), dd.get("name")), dd.get("total_pct"), dd.get("disputes", 0), dd.get("orders", 0), dd.get("fraud_pct"), dd.get("fraud", 0),
+        " · הנתון ישן" if dd.get("stale") else "")]
+    out.append("  גמישות ללקוחות בסיכון פעילה תמיד בכל רמה (אמקס · CAL · סגמנטים בסיכון · מילות הכחשה · חיוב שני · לא ידע שזה מנוי)")
+    for s in (dd.get("top") or [])[:5]:
+        out.append("  סגמנט בסיכון: %s · n=%s · שיעור %s%% [%s-%s] · lift x%s · %s%% מההזמנות → %s%% מהאירועים" % (
+            s.get("label"), s.get("n"), s.get("rate_pct"), (s.get("ci_pct") or ["?", "?"])[0], (s.get("ci_pct") or ["?", "?"])[1], s.get("lift"), s.get("share_orders_pct"), s.get("share_harm_pct")))
+    return out
+
+
 def compose_weekly(stats, local, days=7):
     """stats = {brand: weeklyStats dict | None}. Plain Hebrew text: totals first, then a short section per brand."""
     import datetime as dt
@@ -348,6 +365,7 @@ def compose_weekly(stats, local, days=7):
         if s.get("auditTruncated"):
             lines.append("שימו לב: היומן קוצר, חלק מהספירות חלקיות")
         lines += _risk_lines(s.get("chargebackRisk"))
+        lines += _dial_lines(s.get("disputeDial"))
     return "סיכום שבועי " + end, "\n".join(lines)
 
 
